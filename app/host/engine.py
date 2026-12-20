@@ -25,6 +25,7 @@ class Segmenter:
     """32 ms frames. Pause-based segmentation plus one preview for longer speech."""
     def __init__(self):
         self._vad=None
+        self._input=np.empty((1,576),np.float32)
         self.eco=False
         self.zero_frames=0
         from locator import Locator
@@ -100,7 +101,9 @@ class Segmenter:
         self.filtered=self.background.frames
         if 0<self.level<.025:
             probe=frame*min(20.,.025/self.level)
-        out,self.h,self.c=self.vad.run(None,dict(input=np.concatenate((self.context,probe))[None,:],h=self.h,c=self.c))
+        self._input[0,:64]=self.context
+        self._input[0,64:]=probe
+        out,self.h,self.c=self.vad.run(None,dict(input=self._input,h=self.h,c=self.c))
         self.context=probe[-64:]
         p=self.prev_prob=float(out.reshape(-1)[0])
         if self.candidate is not None and p>=.20:
@@ -150,6 +153,7 @@ class Segmenter:
             self.peak=0
             self.preview=False
             self.attempts=0
+            self.onset_at=max(0,end-.064*rate)
             self.begin=max(0,end-(len(self.speech)+1)*.032*rate)
         self.speech.append(frame)
         self.support+=int(p>=.14)
@@ -228,7 +232,7 @@ class Segmenter:
                 if rescued:
                     self.weak_slots.append(self.frame_no)
                     self.rescues+=1
-                job=dict(kind='asr',data=a,begin=self.begin,end=max(self.begin,end-.032*(20 if trough else self.silent)*rate),
+                job=dict(kind='asr',data=a,begin=self.begin,onset_at=self.onset_at,end=max(self.begin,end-.032*(20 if trough else self.silent)*rate),
                          key=self.seq,partial=preview,confidence=self.peak,voice=self.voiced,
                          rescue=rescued,masked=self.background.active,isolated=self.locator.active)
                 if self.japanese:
@@ -526,9 +530,16 @@ class Engine:
             if not self.seg.extra:self.counters['limited_blocks']+=1
         # Acoustic context is optional when there is actual backpressure.
         if self.seg.japanese and not self.seg.filter_allowed:self.seg.supplement=False
+        lead=m.get('lead',0.)
+        advance=(m.get('web') is True and type(lead) in (int,float) and 0<lead<=5.1 and rate==1)
+        if advance:self.counters['web_blocks']=self.counters.get('web_blocks',0)+len(a)//1024
         for i in range(0,len(a),512):
             end=float(m['at'])-(len(a)-i-512)/16000*rate
-            for job in self.seg.feed(a[i:i+512],end,rate):self.add(job)
+            for job in self.seg.feed(a[i:i+512],end,rate):
+                if advance:
+                    job['web']=True
+                    job['lead']=max(0.,lead-(float(m['at'])-job['end']))
+                self.add(job)
             if self.seg.japanese:
                 loc=self.seg.locator
                 self.counters.update(locator_frames=loc.frames,locator_hits=loc.hits,
@@ -619,13 +630,14 @@ class Engine:
 
     def _translate(self):
         from continuity import Continuity
-        from domain import topic
+        from domain import topic,ReadyTurn,sense_event,intimate_predicate
+        upcoming=ReadyTurn(self)
         # Keep only the generation and media time of the last clear cue.
         scene=None
         context=Continuity()
         preview=None
         while not self.stopping:
-            item=self.decoded.get()
+            item=upcoming.get()
             if item is None:return
             self.mt_busy.set()
             try:
@@ -641,7 +653,7 @@ class Engine:
                     self.counters['skipped']+=1
                     continue
                 after_asr=time.monotonic()
-                wait=max(0.,after_asr-job['submitted']-asr)
+                wait=max(0.,after_asr-job['submitted']-asr-job.get('planning',0))
                 prior=context.history(job,ja)
                 sense=topic(ja) if job['kind']=='asr' else 0
                 active=bool(scene and scene[0]==g and 0<=job['end']-scene[1]<=10
@@ -650,6 +662,21 @@ class Engine:
                     if sense<0 or job['kind']!='asr':scene=None
                     elif sense and not any(job.get(k) for k in ('weak_turn','rescue','gap')):
                         scene=(g,job['end'])
+                if job.get('suffix_part') and upcoming.pending is not upcoming._none:
+                    following=upcoming.pending[0]
+                    piece=ja+job['suffix_part']
+                    previous=prior[0] if prior else ''
+                    exact=sense_event(piece,previous,prior[2] if prior and len(prior)>2 else '',active) or intimate_predicate(piece,previous,active)
+                    if exact and g==self.generation and following['gen']==g:
+                        upcoming.pending=upcoming._none
+                        job=dict(job,end=following['end'],key=following['key'])
+                        ja=piece
+                        self.counters['negative_rejoined']=self.counters.get('negative_rejoined',0)+1
+                if job.get('topic_part') and not active:
+                    previous=prior[0] if prior else ''
+                    if topic(previous)>=0 and topic(ja)>=0 and sense_event(ja,previous,active=True):
+                        active=True
+                        self.counters['next_topic']=self.counters.get('next_topic',0)+1
                 if preview and preview[:3]==(g,job['key'],ja):
                     zh=preview[3]
                     self.counters['shared']+=1
@@ -680,6 +707,7 @@ class Engine:
                 self.last_eval=asr+finish-after_asr
                 if job['kind']=='asr' and not job['partial']:self.budget.record(self.last_eval+wait)
                 self.send(dict(type='cue',gen=g,kind=job['kind'],key=job['key'],partial=job['partial'],
+                   web=bool(job.get('web')),onset=round(min(job['end'],max(job['begin'],job.get('onset_at',job['begin']))),3),
                    begin=round(job['begin'],3),end=round(job['end'],3),text=zh,
                    queue=round(wait,3),asr=round(asr,3),tr=round(finish-after_asr,3),drops=self.dropped))
             except Exception:

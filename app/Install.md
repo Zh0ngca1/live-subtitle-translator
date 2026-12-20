@@ -16,7 +16,11 @@ Open **Start.html** in the extracted folder for an 18-second preview with prepar
 
 Mac setup also tries to install the optional PyAV 18.1.0 audio decoder from PyPI in the private environment. On an existing installation, update first, then run **Mac.command** again and select the same browser. If the component is unavailable, real-time listening still works.
 
-Drop in a progressive MP4 with a single AAC-LC audio track. Use normal speed and **低耗**. The label **音频预读** means read-ahead is active. It feeds the same local recognizer a few seconds early. Captions wait for the matching part of the video. A speed or listening mode change returns to real-time listening. Restore normal speed and 低耗, then stop and restart captions to try read-ahead again. Web pages keep using live audio.
+**Watching on 115.** Start playback and click the extension as usual. At normal speed, compatible unencrypted streams can supply audio a few seconds early. Playback stays in sync. Seeking cancels old results immediately. Rewinding uses recent captions where available. During startup, speed changes or a buffer gap, captions use live audio. If the sound stops reaching the recognizer, the extension checks for new audio and tries to reconnect. If the icon shows **!**, click it to start a new session.
+
+**Storage.** The extension keeps a bounded in-memory queue of audio and up to 2,500 recent lines per session. Audio is never saved by the extension. A subtitle file is written only when you choose **保存 SRT**. Settings, downloaded models and up to 40 diagnostic events remain on the device. The browser manages its own media cache.
+
+Drop in a progressive MP4 with a single AAC-LC audio track. Use normal speed and **低耗**. The label **音频预读** means read-ahead is active. It feeds the same local recognizer a few seconds early. Captions wait for the matching part of the video. A speed or listening mode change returns to real-time listening. Restore normal speed and 低耗, then stop and restart captions to try read-ahead again.
 
 ## Captions and controls
 
@@ -52,7 +56,11 @@ Check that Ollama is available, the folder has not moved and the selected browse
 
 **本机视频预读**　Mac 安装程序会尝试从 PyPI 将可选的 PyAV 18.1.0 安装到应用自己的环境。旧版用户更新后再运行一次 Mac.command，选原来的浏览器。装不上也能正常实时听译。
 
-在「低耗」模式下原速打开普通 MP4，支持单条 AAC-LC 音轨。看到「音频预读」即已生效，字幕会按画面时间出现。变速或切换模式后改用实时听译。想再试预读，恢复原速和低耗后重新开启听译即可。网页继续实时听译。
+在「低耗」模式下原速打开普通 MP4，支持单条 AAC-LC 音轨。看到「音频预读」即已生效，字幕会按画面时间出现。变速或切换模式后改用实时听译。想再试预读，恢复原速和低耗后重新开启听译即可。
+
+**在 115 网页上观看**　播放后点扩展图标即可。原速播放兼容的未加密视频时，字幕会利用新到的音频提前准备。中途打开、变速或遇到缓冲缺口时，先实时听译。快进后旧位置的结果会被丢弃，回看优先复用本次已译好的字幕。声音中断会自动尝试恢复，若图标显示 **!**，点图标重新开启。
+
+**存储**　预读音频只放在内存里，压缩分段最多 5 MiB。每次会话最多保留 2500 条近期字幕。关闭字幕会释放这些数据，只有点「保存 SRT」才会生成字幕文件。设置、已安装的模型和最多 40 条不含台词的运行事件会留在本机。浏览器自身的网页缓存由浏览器管理。
 
 **节省资源。** 已有中文 SRT 或 VTT 就和视频一起拖进来，两套模型都不用。日文字幕只翻译文字。建议使用 UTF-8，文件名可用 .ja.srt 或 .zh-CN.srt，判断错误时点「改作日文翻译」或「改作中文原文」。点「改用听译」可重新听声音。压进画面的字幕无法单独读取。内存紧张时建议原速、单视频和「低耗」。对白难听清时试「稳句」，允许更多补听。「抢先」会提前显示可能修改的预览。三种模式使用相同主模型。
 

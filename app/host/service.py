@@ -1,6 +1,6 @@
 """Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
 import os, pathlib, struct, sys, json, time, threading, statistics, collections
-VERSION='1.20.0'
+VERSION='1.21.0'
 if sys.platform=='win32':
     import msvcrt
     for stream in (sys.stdin,sys.stdout):
@@ -148,13 +148,28 @@ def run():
     session_id=os.urandom(8).hex()
     count=0
     test=bool(hello.get("test"))
-    times=collections.deque(maxlen=100)
+    # Stale interrupted writes contain counters only. Never scan media,
+    # arbitrary temp files or other directories for cleanup.
+    if not test:
+        import re
+        try:
+            for old in ROOT.glob('active-stats.*.tmp'):
+                if (re.fullmatch(r'active-stats\.[0-9a-f]{16}\.tmp',old.name)
+                    and not old.is_symlink() and old.is_file() and time.time()-old.stat().st_mtime>180):
+                    old.unlink(missing_ok=True)
+            if (report.is_file() and not report.is_symlink() and time.time()-report.stat().st_mtime>360
+                and report.stat().st_size<65536 and re.fullmatch('[0-9a-f]{16}',json.loads(report.read_bytes()).get('session',''))):
+                report.unlink(missing_ok=True)
+        except (OSError,ValueError,TypeError,AttributeError):pass
+    times=collections.deque(maxlen=20)
     since=time.monotonic()
     def event(reason):
         if test:return
         # Keep only lifecycle reasons. Never store media identifiers or content.
         path=ROOT/'session-events.json'
-        try:entries=json.loads(path.read_text())[-39:]
+        try:
+            entries=json.loads(path.read_text())
+            entries=entries[-39:] if isinstance(entries,list) else []
         except (OSError,ValueError):entries=[]
         entries.append(dict(time=int(time.time()),reason=reason,seconds=round(time.monotonic()-since,1),shown=count))
         try:path.write_text(json.dumps(entries))
@@ -172,7 +187,7 @@ def run():
                     recent=list(times))
         tmp=report.with_suffix('.'+session_id+'.tmp')
         try:
-            tmp.write_text(json.dumps(record))
+            tmp.write_text(json.dumps(record,separators=(',',':')))
             tmp.replace(report)
         except OSError:
             try:tmp.unlink(missing_ok=True)
@@ -225,6 +240,10 @@ def run():
                     file_enabled=False;local_reader=None
                     send(dict(type='fallback',gen=engine.generation))
                 continue
+            if msg.get('type')=='buffer':
+                if msg.get('gen')==engine.generation:
+                    engine.counters['web_segments']=int(msg['segments'])
+                continue
             if msg.get('type')=='event':
                 if msg.get('reason') in ('source_rebound','element_rebound','host_recovered','audio_resumed','same_page_url','rebuffer','host_restart','audio_lost'):event(msg['reason'])
                 continue
@@ -235,7 +254,7 @@ def run():
                 row={k:round(float(msg.get(k,0)),3) for k in ['lag','asr','tr','queue','preview','length','cache','visible']}
                 times.append(row)
                 count+=int(row['visible'])
-                if time.monotonic()-last_write>=2:status('active')
+                if time.monotonic()-last_write>=6:status('active')
             else:
                 if msg.get('type')=='pcm':
                     received+=1

@@ -1,14 +1,16 @@
 """Japanese Zipformer transducer. All state and audio are local to this session."""
 from collections import deque
 from pathlib import Path
-import re,sys
+import re,sys,platform
 import numpy as np
 import onnxruntime as ort
 ROOT=Path(__file__).resolve().with_name('japanese')
 def model(file):
     opt=ort.SessionOptions()
     opt.intra_op_num_threads=opt.inter_op_num_threads=1
-    opt.enable_cpu_mem_arena=False
+    # Retain the bounded per-session allocator across variable utterances
+    # on Apple Silicon. Avoid rerunning the allocation path on every frame.
+    opt.enable_cpu_mem_arena=sys.platform=='darwin' and platform.machine()=='arm64'
     # Variable-length encoder inputs rarely reuse a memory plan.
     # Keep the normal decoder/joiner settings and pre-packed weights.
     if file.startswith('encoder-'):opt.enable_mem_pattern=False

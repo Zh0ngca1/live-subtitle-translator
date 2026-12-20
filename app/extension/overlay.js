@@ -71,6 +71,7 @@ function setup(sid){
   function speedInfo(){
     if(mode!=='audio')return '';
     let txt=ranked?' · 候选纠错已加载':' · 标准听译';
+    if(webLead>=.3)txt+=' · 预读 '+webLead.toFixed(1)+' 秒';
     if(!currentLags.length)return txt+' · 等待有效样本';
     const a=currentLags.slice().sort((l,r)=>l-r),n=a.length;
     const med=(a[(n-1)>>1]+a[n>>1])/2;
@@ -141,6 +142,9 @@ function setup(sid){
   const el=q=>root.querySelector(q);
   const cap=el('.cap'), line=el('.cap span'), toast=el('.toast'), bar=el('.bar'), tag=el('.tag'), area=el('.area');
   const bottom=el('.bottom'), panel=el('.review'), list=el('.list'), back=el('.back'), reviewBtn=el('[data-btn=review]');
+  // Timed results stay outside the reading slots until the spoken onset.
+  const future=[];
+  let revision=0,webLead=0;
   const cache=[], pending=new Map(), translated=new Map(), recent=[];
   let slotEpoch=0, replayed=new Set(), highWater=0, replayMode=false, pin=null, overflowAt=-Infinity;
   let baseFont=24,available=0,fitTask=false;
@@ -323,10 +327,17 @@ function setup(sid){
     const item={...c,text:String(c.text).trim(),replay,id:replay?'r'+c.key+':'+c.begin:'l'+timerGen+':'+c.key};
     if(item.text)reader.put(item);
   }
+  function playDue(t){
+    while(future.length&&future[0].due<=t+.035){
+      const m=future.shift();
+      if(!video.seeking&&m.revision===revision&&m.end>=t-1.8)receive(m);
+    }
+  }
   function refreshClock(reset=false){
     if(!video||done)return;
     const t=video.currentTime,rate=video.playbackRate||1;
-    emit({type:'clock',t,rate,fast,eco,playing:video.isConnected&&!mending&&!video.paused&&!video.ended&&!video.seeking&&video.readyState>=2,reset,cached});
+    if(reset){revision++;future.length=0;webLead=0;latest=0}
+    emit({type:'clock',revision,t,rate,fast,eco,playing:video.isConnected&&!mending&&!video.paused&&!video.ended&&!video.seeking&&video.readyState>=2,reset,cached});
   }
   function reset(){
     if(!video)return;
@@ -392,7 +403,8 @@ function setup(sid){
   function bindVideo(){
     videoPort.abort();videoPort=new AbortController();
     const opts={signal:videoPort.signal};
-    for(const event of ['seeking','seeked','emptied'])video.addEventListener(event,reset,opts);
+    for(const event of ['seeking','seeked'])video.addEventListener(event,reset,opts);
+    video.addEventListener('emptied',()=>{clearSource();refreshClock(true)},opts);
     video.addEventListener('ratechange',()=>{discardTimes();latest=0;refreshClock(true)},opts);
     video.addEventListener('pause',()=>{advance(true);refreshClock()},opts);
     video.addEventListener('playing',()=>{hideReview();advance(true);refreshClock()},opts);
@@ -437,6 +449,7 @@ function setup(sid){
     advance((video.paused||video.readyState<2)&&!video.ended||video.seeking);
     if(video.seeking)return;
     if(replayMode)replayAt(t);
+    if(!video.paused&&video.readyState>=2)playDue(t);
     lastTime=t;
   }
   function receive(m){
@@ -444,7 +457,7 @@ function setup(sid){
     if(m.type==='probe'){refreshClock();return}
     if(m.type==='notice'){message(m.text);return}
     if(m.type==='ready'){
-      if(ready){latest=0;pending.clear();clear()}
+      if(ready){latest=0;pending.clear();future.length=0;clear()}
       ranked=m.ranked===true;discardTimes();hostVersion=m.version||'';ready=true;
       tag.textContent=mode==='audio'?'日译中':mode==='ja'?'字幕翻译':'中文字幕';
       message(mode==='audio'?'本机日译中已开启 · 等待对白':'已使用视频字幕轨',2000);
@@ -452,9 +465,22 @@ function setup(sid){
     }
     if(m.type!=='cue'||(!fast&&m.partial))return;
     if(m.kind==='track'){pending.delete(m.key);translated.set(m.key,m);tick();return}
+    if(!local&&m.revision!==undefined&&m.revision!==revision)return;
+    if(m.web&&m.due===undefined){
+      if(video.seeking||!m.text||!Number.isFinite(m.begin)||!Number.isFinite(m.end)||m.end<video.currentTime-2||
+         m.end>video.currentTime+5.5||m.end<m.begin||m.partial)return;
+      const due=Number.isFinite(m.onset)?Math.max(m.begin,Math.min(m.end,m.onset)):m.begin;
+      webLead=Math.max(0,m.end-video.currentTime);
+      if(due>video.currentTime+.035||video.paused){
+        if(future.length<24&&!future.some(q=>q.key===m.key)){
+          future.push({...m,due});future.sort((a,b)=>a.due-b.due);
+        }
+        return;
+      }
+    }else if(!m.web)webLead=0;
     if(!m.partial){
       if(!m.text||!Number.isFinite(m.begin)||!Number.isFinite(m.end)||video.seeking||video.currentTime<m.begin-.5)return;
-      const entry=remember(m);
+      const entry=remember(m.web?{...m,begin:m.due??m.onset??m.begin}:m);
       if(!cache.includes(entry)){
         entry.key=m.key;cache.push(entry);if(cache.length>2500)cache.shift();
       }

@@ -173,3 +173,96 @@ def sense_event(line,previous='',older='',active=False,speech=True):
     if w in ('何度','何回','何度も','何回も') and past:body,when='高潮了'+when,''
     if w=='もう' and past and not how:when='已经'
     return lead+actor+when+how+body+('？' if w in ('何度','何回') else '吧？' if check else '吗？' if q else '')
+
+
+# Explicit argument + finite predicate. Bare direction words and isolated
+# homophones never license a sexual interpretation or an inferred speaker.
+_PLACE=re.compile(r'(?P<loc>中|なか|外|そと|口の中)(?:に|で)(?P<act>出す|出した|出して|出さないで|出してない|出していない|出さなかった|射精して|射精した|射精しないで|射精してない|射精しなかった)(?P<end>の|のか|よ|ね|ください|ほしい|欲しい|ってば|ないで)?')
+_PROTECT_ACT=re.compile(r'(ゴム|コンドーム)(?:を|は)?(つけ|付け|着け|外し|はずし|使っ)(た|て|てない|ていない|てください|たの|たのか|てね|てよ|てる|ている|てるの)')
+def intimate_predicate(s,previous,active=False):
+    if not s or len(s)>28 or not re.search(r'出|射精|ゴム|コンドーム',s):return
+    question=s.endswith(('?','？'))
+    text=s.rstrip('。！!?？')
+    if _OTHER.search(text+previous) or _SKIP.search(previous) or _SKIP.search(text) or topic(previous)<0:return
+    related=topic(previous)>0 or bool(_PROTECTION.search(previous))
+    m=_PLACE.fullmatch(text)
+    if m:
+        f,t=m['act'],m['end'] or ''
+        if not related and not f.startswith('射精'):return
+        if re.search('荷物|洗濯|郵便|財布|車|ごみ|ゴミ|箱|宿題|料理|注文|お金|書類|鍵|水|道具|カバン|鞄|飲み物|写真|手紙',previous):return
+        verb={'中':'内射','なか':'内射','外':'射在外面','そと':'射在外面','口の中':'射在嘴里'}[m['loc']]
+        q=question or t in ('の','のか')
+        if f.endswith('ないで'):
+            if q or t not in ('','ね','よ','ください','ってば'):return
+            return ('请' if t=='ください' else '')+'别'+verb
+        if f.endswith('て'):
+            if q or t not in ('','ね','よ','ください','ほしい','欲しい'):return
+            return ('想让你' if t in ('ほしい','欲しい') else '请' if t=='ください' else '')+verb+('吧' if t=='ね' else '')
+        if t not in ('','の','のか','よ','ね'):return
+        neg=f.endswith(('ない','なかった'))
+        if neg:verb='没'+verb
+        elif f=='出す':verb='要'+verb
+        elif f.endswith('た'):verb=verb+'了' if verb=='内射' else verb.replace('射在','射在了')
+        return verb+('吗？' if q else '')
+    m=_PROTECT_ACT.fullmatch(text)
+    if not m or (m[1]=='ゴム' and not related):return
+    op='摘' if m[2] in ('外し','はずし') else '用' if m[2]=='使っ' else '戴'
+    end=m[3]
+    if end.startswith('て') and end in ('て','てください','てね','てよ'):
+        if question:return
+        return ('请' if end=='てください' else '')+('记得' if end=='てね' else '')+op+('上' if op=='戴' else '下' if op=='摘' else '')+'避孕套'
+    if op!='戴' and end in ('てる','ている','てるの'):return
+    q=question or end.endswith(('の','のか'))
+    neg=end.endswith('ない')
+    action='没'+op if neg else op+('了' if end.startswith('た') else '着')
+    return action+'避孕套'+('吗？' if q else '')
+
+# Short, immediately adjacent morphological continuations only. A negative
+# response to a complete question remains its own turn.
+_STEM=re.compile(r'(?:気持ち(?:よ|良)く|きもちよく|気持ちよくなんか|[い行イ]くわけ(?:が)?|[い行イ]ってい|(?:中|外|なか|そと|口の中)(?:に|で)出さ|(?:ゴム|コンドーム)を?(?:つけ|付け|使っ|外し)てい)$')
+_NEGATIVE=re.compile(r'(?:なんか|なんて|は)?(?:ない|なかった|ません|ないで)(?:よ|わ|の|です|じゃん|んですか|ってば|わよ|ください|ね)?[!?！？。]?')
+def pending_form(text):
+    if not text or len(text)>24:return False
+    return bool(_STEM.search(text) or _VERB.fullmatch(text.rstrip('。!?！？')))
+
+def next_part(job,line,other,nxt):
+    if (not nxt or other['kind']!='asr' or job['gen']!=other['gen'] or job['key']+1!=other['key']
+            or any(other.get(k) for k in ('weak_turn','partial','gap','rescue','cancelled','masked','confirmed_method'))
+            or not -.085<=other['begin']-job['end']<.58 or other['end']<=job['end']
+            or other['end']-job['end']>2.6 or not other.get('lead')):return ''
+    if _STEM.search(line) and _NEGATIVE.fullmatch(nxt) and other['begin']-job['end']<=.12:return 'suffix'
+    if (_VERB.fullmatch(line.rstrip('。!?！？')) and topic(nxt)>0 and
+            re.match('^(?:うん|いや|違う|さっき|もう|今|まだ|たった|だって|そう|それ|また|そんな|その|イ|乳首|クリトリス)',nxt)):
+        return 'topic'
+    return ''
+
+class ReadyTurn:
+    """Use available lead only. Preserve nonmatching turns, including stop."""
+    _none=object()
+    def __init__(self,engine):
+        self.engine=engine
+        self.pending=self._none
+    def get(self):
+        import queue,time
+        e=self.engine
+        item=self.pending if self.pending is not self._none else e.decoded.get()
+        self.pending=self._none
+        if item is None:return
+        j,line,t,r=item
+        if (not j.get('lead') or not pending_form(line) or j['gen']!=e.generation or j['kind']!='asr'
+            or any(j.get(k) for k in ('partial','weak_turn','gap','rescue','cancelled','masked','confirmed_method'))):return item
+        # Aim for the first spoken syllable, not the acoustic pre-roll.
+        deadline=min(time.monotonic()+1.6,j['submitted']+j['lead']-(j['end']-j.get('onset_at',j['begin']))-.85)
+        start=time.monotonic()
+        while not e.stopping and j['gen']==e.generation:
+            left=deadline-time.monotonic()
+            if left<=0:break
+            try:self.pending=e.decoded.get(timeout=min(.075,left))
+            except queue.Empty:continue
+            if self.pending:
+                other,nxt,*_=self.pending
+                reason=next_part(j,line,other,nxt)
+                if reason:j[reason+'_part']=nxt
+            break
+        j['planning']=time.monotonic()-start
+        return item

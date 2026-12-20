@@ -9,7 +9,7 @@ else:
     from simplified import simplified
 from intimate import dialogue
 from turns import reply,colloquial,polish
-from domain import hints, speech_terms, sense_event
+from domain import hints, speech_terms, sense_event, intimate_predicate
 from listening import resolve
 from phrasing import phrase
 import dialogue as ctx
@@ -109,6 +109,8 @@ class LocalTranslator:
         line=line.strip()
         direct=sense_event(line,prior[0] if prior else '',
                            prior[2] if prior and len(prior)>2 else '',scene,speech)
+        if not direct and speech:
+            direct=intimate_predicate(line,prior[0] if prior else '',scene)
         if direct:
             self.counts['event_sense']=self.counts.get('event_sense',0)+1
             return direct

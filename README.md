@@ -26,9 +26,11 @@ Speech and translation run locally. Setup downloads models. No microphone, accou
 
 Live captions use recent Japanese dialogue to interpret ambiguous words, denials and questions. Seeking or changing the subject resets that context. No extra model is required.
 
+**Watching on 115.** Start playback and click the extension as usual. At normal speed, compatible unencrypted streams can supply audio a few seconds early. Playback stays in sync. Seeking cancels old results immediately. Rewinding uses recent captions where available. During startup, speed changes or a buffer gap, captions use live audio. If the sound stops reaching the recognizer, the extension checks for new audio and tries to reconnect. If the icon shows **!**, click it to start a new session.
+
 ### Local playback on Mac
 
-The default **低耗** mode limits CPU threads used by the translator on Apple silicon. For normal-speed MP4 files with one supported AAC-LC audio track, **音频预读** means the app can listen a few seconds ahead. Text follows the player. Other formats and browser tabs use real-time audio. If you upgraded from an older release, run **app/Mac.command** once to add the optional audio component.
+The default **低耗** mode limits CPU threads used by the translator on Apple silicon. For normal-speed MP4 files with one supported AAC-LC audio track, **音频预读** means the app can listen a few seconds ahead. Text follows the player. Other local formats use live audio. If you upgraded from an older release, run **app/Mac.command** once to add the optional audio component.
 
 ## Updates
 
