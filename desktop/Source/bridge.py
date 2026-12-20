@@ -16,6 +16,17 @@ if sys.platform=='win32':
     import msvcrt
     msvcrt.setmode(sys.stdin.fileno(),os.O_BINARY)
     sys.stdout.reconfigure(encoding='utf-8',newline='\n')
+
+def pcm_header(source):
+    head=source.read(4)
+    if head.startswith(bytes.fromhex("efbbbf")):
+        head=head[3:]+source.read(3)
+    return head==b'S16L'
+
+if __name__=='__main__' and sys.argv[1:]==['--check-pipe']:
+    src=sys.stdin.buffer
+    sys.exit(0 if pcm_header(src) and src.read(2049)==bytes(range(256))*8 else 3)
+
 from engine import Engine
 
 def browser_busy():
@@ -43,6 +54,8 @@ def run():
         engine.handle(dict(type='reset',gen=1,eco=True))
         worker.start()
         write(type='ready')
+        if sys.platform=='win32' and not pcm_header(sys.stdin.buffer):
+            raise ValueError('Missing PCM stream header')
         previous = None
         samples = 0
         next_check=0

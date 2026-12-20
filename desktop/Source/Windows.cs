@@ -92,14 +92,36 @@ sealed class Listen {
         var thread=new Thread(Run){IsBackground=true};
         thread.SetApartmentState(ApartmentState.MTA);thread.Start();
     }
-    void Run() {
+    static ProcessStartInfo Bridge(bool check) {
         string home=AppDomain.CurrentDomain.BaseDirectory;
-        var settings=new ProcessStartInfo(Path.GetFullPath(Path.Combine(home,@"..\.venv\Scripts\python.exe")),
-           "-I -B -u -X utf8 Source\\bridge.py") {
+        return new ProcessStartInfo(Path.GetFullPath(Path.Combine(home,@"..\.venv\Scripts\python.exe")),
+           "-I -B -u -X utf8 Source\\bridge.py"+(check?" --check-pipe":"")) {
            WorkingDirectory=home,UseShellExecute=false,CreateNoWindow=true,
            RedirectStandardOutput=true,RedirectStandardInput=true,StandardOutputEncoding=Encoding.UTF8
         };
-        var child=new Process {StartInfo=settings};
+    }
+    // Mark the byte boundary before any PCM. Some .NET Framework versions
+    // write an encoding preamble even when using the underlying stream.
+    static Stream BeginAudio(Process child) {
+        var sink=child.StandardInput.BaseStream;
+        byte[] header=Encoding.ASCII.GetBytes("S16L");
+        sink.Write(header,0,header.Length);
+        sink.Flush();
+        return sink;
+    }
+    public static bool CheckPipe() {
+        using(var child=Process.Start(Bridge(true))) {
+            var sink=BeginAudio(child);
+            byte[] block=new byte[2048];
+            for(int i=0;i<block.Length;i++)block[i]=(byte)(i&255);
+            sink.Write(block,0,block.Length);
+            child.StandardInput.Close();
+            if(!child.WaitForExit(10000)){child.Kill();return false;}
+            return child.ExitCode==0;
+        }
+    }
+    void Run() {
+        var child=new Process {StartInfo=Bridge(false)};
         var ready=new ManualResetEvent(false);
         bool launched=false;
         var json=new JavaScriptSerializer();
@@ -120,7 +142,7 @@ sealed class Listen {
                     if(!String.Equals(target.ProcessName,Name,StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException();
                 }
-                OutputAudio.Run(child.StandardInput.BaseStream,Pid,cancel,delegate{Deliver("ready","");});
+                OutputAudio.Run(BeginAudio(child),Pid,cancel,delegate{Deliver("ready","");});
             } else if(index==WaitHandle.WaitTimeout)Deliver("error","启动超时，请检查本机模型");
         } catch(TimeoutException){Deliver("error","没有收到声音，已停止");}
         catch(Exception) {Deliver("error",Pid==0?"启动失败，请检查播放设备和本机安装":"无法接收该应用的声音，已停止");}
@@ -293,6 +315,7 @@ sealed class Tray : ApplicationContext {
         if(args.Length==1 && args[0]=="--check") {
             if(IntPtr.Size!=8 || Marshal.SizeOf(typeof(WaveFormat))!=18)Environment.Exit(2);
             using(var preview=MakeIcon(false)){}
+            if(!Listen.CheckPipe())Environment.Exit(3);
             return;
         }
         if(args.Length==1 && args[0]=="--enable-login") {
