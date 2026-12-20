@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>随声字幕 · 开始观看</title>
+<link rel="icon" href="icon32.png">
+<link rel="stylesheet" href="help.css">
+<script src="overlay.js" defer></script>
+<script src="help.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top"><div class="brand"><img src="icon48.png" alt="" width="35" height="35">随声字幕 <span>日语 → 简体中文</span></div><div class="buttons"><div id="version" role="status">使用手册</div><button id="retry" hidden>重新连接</button></div></div></header>
+<main class="wrap">
+<div id="static" hidden>你正在查看独立手册。在装有扩展的浏览器里按 <b>Option / Alt + Shift + L</b>，或右键扩展图标选择「选项」，即可打开带播放器的版本。</div>
+<div class="hero">
+<section>
+<div class="eyebrow">网页视频</div>
+<h1>在网页上看日语视频</h1>
+<p>等视频画面出现，点工具栏的「随声字幕」图标，或直接用快捷键。</p>
+<div class="keys" id="webkey" aria-label="Option Shift J"><kbd>⌥ Option</kbd><i>+</i><kbd>⇧ Shift</kbd><i>+</i><kbd>J</kbd></div>
+<p class="hint">看到「本机日译中已开启」后，等一句日语说完。再按一次关闭。换到新视频页面后，需要重新开启。</p>
+</section>
+<section class="local" id="picker">
+<div class="eyebrow">本机文件</div>
+<h2>打开电脑里的视频</h2>
+<p>把视频拖进来，自动听译日语。也可以一起拖入 SRT 或 VTT。中文直接显示，日文只翻译文字。判断有误可手动切换语言。</p>
+<input hidden id="file" type="file" multiple accept="video/*,.mkv,.mov,.m4v,.webm,.mp4,.srt,.vtt">
+<div class="buttons"><button class="primary" id="choose" disabled>打开本机视频</button><button id="demo">听听效果 · 18 秒</button></div>
+<p class="hint">以后按 <strong id="localkey">⌥ ⇧ L</strong> 回到此页。也可以右键扩展图标，选择「选项」。</p>
+</section>
+</div>
+<div id="notice" role="status" hidden></div>
+<section id="player" hidden>
+<div id="stage">
+<video id="video" controls playsinline disablepictureinpicture controlslist="nofullscreen noremoteplayback" preload="auto"></video>
+<button id="screen" title="播放器全屏，保留翻译字幕">全屏</button>
+</div>
+<div class="tools"><b id="state" role="status">正在准备视频</b><div class="buttons">
+<button class="primary" id="toggle">开启听译</button>
+<label class="btn" for="sub" tabindex="0">载入外挂字幕</label><input hidden id="sub" type="file" accept=".srt,.vtt">
+<button id="swapLang" hidden>切换字幕语言</button>
+<button id="useAudio" hidden>改用听译</button>
+<button id="swap">换视频</button><button id="clear">关闭文件</button></div></div>
+<p class="hint" id="playerHint">鼠标移到画面右上角，点「回看」就能找回刚才那句。点「全屏」可保留字幕。</p>
+</section>
+<section id="guide">
+<h2>看视频时怎么调</h2>
+<p>把指针移到视频右上角，控制条就会出现。下面是按钮示意。</p>
+<div class="demo" aria-label="控制条示意图"><span>● 日译中</span><b>低耗</b><b>A−</b><b>A+</b><b>↑</b><b>↓</b><b>回看</b><b>ⓘ</b><b>?</b><b>×</b></div>
+<dl>
+<div><dt>双句留屏</dt><dd>听译时长句会留得更久。下一句先显示在下方，连续短回应可以并排。暂停会停住阅读计时。播放很密集时，来不及显示的内容也能从「回看」找到。已有文字轨按原时间显示。</dd></div>
+<div><dt>回看</dt><dd>点「回看」暂停并查看当前位置前最近 80 句。刚说完的句子译好后会自动补进列表。点一句回到原处，或按「继续播放」接着看。若原本就暂停，点「返回」仍保持暂停。只在当前视频会话中保留，关闭或换源后清空。点「保存 SRT」可下载本次已收录的最多 2500 句中文，未播放的部分不会补齐。保存的文件会留在下载目录。</dd></div>
+<div><dt>低耗 / 稳句 / 抢先</dt><dd>点击按钮循环切换。默认「低耗」保留主模型，跳过部分额外补听。「稳句」等停顿后显示，允许更多补听。想更快可选「抢先」，长句可能先出预览再补全。只有听译时才有这个按钮。</dd></div>
+<div><dt>A−　A+　↑　↓</dt><dd>调整字号和上下位置。已有压在画面上的字幕时，用 ↑ 把翻译移到上方。字号、高度和模式会自动记住。</dd></div>
+<div><dt>ⓘ　?　×</dt><dd>ⓘ 查看两个版本、工作模式和显示条数。听译时还会显示当前会话最近的上屏耗时。? 打开本手册。× 只关闭字幕，继续播放。看完本机文件也可以点「关闭文件」。</dd></div>
+</dl>
+</section>
+<section class="faq">
+<details><summary>不看视频时怎样彻底关闭？</summary><p>按一次网页快捷键或点 × 停止。看本机视频时点「关闭文件」也会释放所选文件。不启用就不采集网页声音。暂停时不向识别器发送新声音，原会话仍在。连续暂停约 5 分钟或播放结束约 11 秒后自动停止。切换标签页不会关闭仍在播放的听译，离开前建议点 ×。其他程序启动的 Ollama 不会被关闭。</p></details>
+<details><summary>怎样确认已经连上？</summary><p>页顶同时显示扩展与本机服务版本，两边版本应当一致。视频右上角点 ⓘ 能看到当前会话的引擎状态。升级后请重新开启听译，旧页面如未更新可手动刷新。</p></details>
+<details><summary>怎样读上屏耗时？</summary><p>按 ⓘ 查看语音段末到字幕绘制的估计耗时。仅统计可见的最终听译，排除缓存、预览、暂停和文字轨。显示最近最多 30 条的中位数，满 10 条后显示 P90，即约九成样本不超过这个值。按播放速度折算，拖动或换源后重计。数字留在当前会话内，不记录台词。</p></details>
+</section>
+<section class="faq"><h2>没有字幕时，先看这里</h2>
+<details><summary>按快捷键没反应，或者找不到插件</summary><p>在浏览器的扩展管理里启用「随声字幕 · 日语转中文」，从扩展列表把它固定到工具栏。快捷键与其他应用冲突时，可在扩展管理的键盘快捷键中重新分配，或直接点图标。网页播放器需要先打开视频，网盘文件列表不能直接听译。</p></details>
+<details><summary>图标显示 …、中、!，分别是什么意思？</summary><p>… 表示启动中，中表示已开启，! 表示连接中断。第一次加载识别模型可能较慢，等准备完成后再播放。若报错，先打开电脑上的 Ollama，回播放器重开一次。若当前会话还在，先点 × 关闭。切换清晰度后仍无字幕，也可以这样重连。</p></details>
+<details><summary>为什么偶尔漏句，或者字幕不是立即出现？</summary><p>听译需要等人声停顿、识别和翻译。气声、很短的词和背景声容易漏掉。建议先试正常速度、对白清楚的片段。机器忙时会自动减少额外预览和重听，无法保证每句都在一秒内显示。</p></details>
+<details><summary>原片有字幕，或全屏后看不到翻译</summary><p>可读取的简中轨会直接显示，日文轨会自动翻译。压在画面里的文字无法从网页单独读取，原片已有清晰中文时可关闭听译。网页全屏优先使用播放器的网页全屏。系统原生视频全屏和独立画中画可能遮挡字幕。</p></details>
+<details><summary>正在用 IINA、QuickTime、PotPlayer 或 VLC</summary><p>本扩展在浏览器内工作，不读取系统声音。把同一文件选到本页即可听译。若已有 SRT，也可以在支持外挂字幕的播放器中直接载入。视频无法解码时，请换用 H.264 + AAC 编码的 MP4或在网页播放器中打开。改后缀不会改变编码。</p></details>
+<details><summary>声音和文件会传到哪里？</summary><p>网页模式只接收当前标签页的音频。本机模式只处理所选文件。无需麦克风、系统录音或上传视频。一次只为一个视频提供字幕，切换到新视频会停止上一份字幕。识别和翻译在本机完成，仅在主动保存 SRT 时写出字幕文件。</p></details>
+</section>
+<footer>随声字幕　·　浏览器扩展 · 1.18　<span>本机识别 · 简体中文</span></footer>
+</main></body></html>

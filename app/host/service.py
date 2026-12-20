@@ -1,0 +1,182 @@
+"""Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
+import os, pathlib, struct, sys, json, time, threading, statistics, collections
+VERSION='1.18.0'
+if sys.platform=='win32':
+    import msvcrt
+    for stream in (sys.stdin,sys.stdout):
+        msvcrt.setmode(stream.fileno(),os.O_BINARY)
+ROOT=pathlib.Path(__file__).resolve().parent
+sys.path[:0]=[str(ROOT),str(ROOT/'lib')]
+os.environ.update(HF_HUB_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',OMP_NUM_THREADS='3',OPENBLAS_NUM_THREADS='1')
+lock=threading.Lock()
+def send(obj):
+    data=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
+    with lock:
+        sys.stdout.buffer.write(struct.pack('=I',len(data))+data)
+        sys.stdout.buffer.flush()
+
+def read_frame(n):
+    # Pipe reads can be short (notably with the Windows binary relay).
+    data=bytearray()
+    while len(data)<n:
+        piece=sys.stdin.buffer.read(n-len(data))
+        if not piece:return None
+        data.extend(piece)
+    return bytes(data)
+
+def recv():
+    head=read_frame(4)
+    if not head:return None
+    n,=struct.unpack('=I',head)
+    if not 0<n<=65536:raise ValueError('size')
+    data=read_frame(n)
+    if not data:return None
+    return json.loads(data)
+
+class Warmup:
+    """Keep native messaging responsive while Core ML rebuilds its cache."""
+    def __init__(self,load):
+        self.done=threading.Event()
+        self.failed=False
+        self.start=time.monotonic()
+        self.notified=0.
+        self.loading=False
+        def call():
+            try:load()
+            except Exception:self.failed=True
+            finally:self.done.set()
+        self.thread=threading.Thread(target=call,name='caption-load',daemon=True)
+        self.thread.start()
+    def wait(self,timeout):
+        self.loading=not self.done.wait(timeout)
+        return not self.failed
+    def handle(self,msg,send):
+        if not self.loading:return 'pass'
+        now=time.monotonic()
+        if self.failed or now-self.start>150 and not self.done.is_set():
+            send(dict(type='error',text='日语识别准备失败，请稍后重试。'))
+            return 'end'
+        if self.done.is_set():
+            self.loading=False
+            send(dict(type='warning',text='本机识别已就绪，等待下一句。'))
+            return 'pass'
+        # Allow stop, reset and heartbeat. Never queue stale audio.
+        if not self.notified or now-self.notified>=4:
+            send(dict(type='warning',text='正在准备本机识别，请稍候。此时不处理声音。'))
+            self.notified=now
+        return 'skip' if msg.get('type')=='pcm' else 'pass'
+
+def run():
+    config=json.loads((ROOT/'local.suisheng.captions.json').read_text(encoding='utf-8'))
+    if len(sys.argv)<2 or sys.argv[1] not in config['allowed_origins']:return
+    hello=recv()
+    if not hello or hello.get('type')!='init':return
+    if hello.get('check'):
+        send({'type':'connected','version':VERSION})
+        return
+    engine=worker=warm=None
+    report=ROOT/'active-stats.json'
+    session_id=os.urandom(8).hex()
+    count=0
+    test=bool(hello.get("test"))
+    times=collections.deque(maxlen=100)
+    since=time.monotonic()
+    def event(reason):
+        if test:return
+        # Keep only lifecycle reasons. Never store media identifiers or content.
+        path=ROOT/'session-events.json'
+        try:entries=json.loads(path.read_text())[-39:]
+        except (OSError,ValueError):entries=[]
+        entries.append(dict(time=int(time.time()),reason=reason,seconds=round(time.monotonic()-since,1),shown=count))
+        try:path.write_text(json.dumps(entries))
+        except OSError:pass
+    event('start')
+    last_write=0
+    received=nonzero=0
+    def status(state):
+        nonlocal last_write
+        if test:return
+        last_write=time.monotonic()
+        # Only numbers about the running session. Never persist URLs, text, or audio.
+        record=dict(version=VERSION,session=session_id,state=state,budget=list(engine.budget.state) if engine else None,counters=dict(engine.counters,soft_candidates=engine.seg.soft,short_or_weak=engine.seg.rejected,weak_merge=engine.seg.bridged,weak_extra=engine.seg.rescues,acoustic_split=engine.seg.dips,filtered_frames=engine.seg.filtered,**engine.translator.counts) if engine else {},seconds=round(time.monotonic()-since,1),blocks=received,
+                    audible=nonzero,displayed=count,dropped=engine.dropped if engine else 0,
+                    recent=list(times))
+        tmp=report.with_suffix('.'+session_id+'.tmp')
+        try:
+            tmp.write_text(json.dumps(record))
+            tmp.replace(report)
+        except OSError:
+            try:tmp.unlink(missing_ok=True)
+            except OSError:pass
+    try:
+        from engine import Engine
+        engine=Engine(send)
+        if hello.get('audio',True):
+            warm=Warmup(engine.load)
+            if not warm.wait(125 if test else 18):
+                send(dict(type='error',text='日语识别启动失败，请检查 K2 模型和运行环境。'))
+                return
+        try:engine.translator.start()
+        except Exception:
+            send(dict(type='error',text='请启动 Ollama，并确认已下载腾讯 Hy-MT2 1.8B Q4_K_M。'))
+            return
+        worker=threading.Thread(target=engine.consume,daemon=True)
+        worker.start()
+        send(dict(type='ready',version=VERSION,graceful=True))
+        event('ready')
+        while True:
+            msg=recv()
+            if not msg:
+                event('port_closed')
+                break
+            if msg.get('type')=='stop':
+                event(msg['reason'] if msg.get('reason') in ('manual','idle','end','navigation','pagehide','new_video','removed','offscreen','timeout','switch','update','audio_ended','host_error','host_timeout','close','unavailable') else 'close')
+                break
+            if warm and warm.loading:
+                disposition=warm.handle(msg,send)
+                if disposition=='skip':continue
+                if disposition=='end':break
+            if msg.get('type')=='event':
+                if msg.get('reason') in ('source_rebound','element_rebound','host_recovered','audio_resumed','same_page_url','rebuffer','host_restart','audio_lost'):event(msg['reason'])
+                continue
+            if msg.get('type')=='ping':
+                send(dict(type='pong',healthy=worker.is_alive() and (not engine.delivery or engine.delivery.is_alive())))
+                continue
+            if msg.get('type')=='paint':
+                row={k:round(float(msg.get(k,0)),3) for k in ['lag','asr','tr','queue','preview','length','cache','visible']}
+                times.append(row)
+                count+=int(row['visible'])
+                if time.monotonic()-last_write>=2:status('active')
+            else:
+                if msg.get('type')=='pcm':
+                    received+=1
+                    nonzero+=int(bool(msg.get('audible')))
+                engine.handle(msg)
+                if time.monotonic()-last_write>6:status('active')
+    except Exception as exc:
+        event('failure_'+type(exc).__name__)
+        raise
+    finally:
+        if engine:
+            engine.stopping=True
+            if worker and worker.is_alive():
+                engine.reset(engine.generation+1)
+                engine.tasks.put_nowait(None)
+                worker.join(timeout=1.5)
+            # Never free a context while the worker is still inside whisper.cpp.
+            if engine.model and not (worker and worker.is_alive()) and (not warm or warm.done.is_set()):
+                engine.model.close()
+            engine.translator.close()
+        if not test:
+            # A quick source switch may already have started another session.
+            try:
+                if json.loads(report.read_text()).get('session')==session_id:
+                    report.unlink(missing_ok=True)
+            except (OSError,ValueError,AttributeError):pass
+
+if __name__=='__main__':
+    try:run()
+    except (BrokenPipeError,EOFError):pass
+    except Exception as exc:
+        try:send({'type':'error','text':'字幕服务异常 · '+type(exc).__name__})
+        except Exception:pass

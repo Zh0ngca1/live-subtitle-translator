@@ -1,0 +1,24 @@
+# 随声字幕 · Live Subtitle Translator
+
+[English](README.md) · [安装与使用详解](app/Install.md#中文指南)
+
+网页看日语视频，点一下就能看简体中文字幕。长句会多留一会儿，下一句先排在下方。错过一句就点 **回看**，选中那句跳回去。
+
+## 第一次打开
+
+1. 在项目页点 **Releases（发行版）→ 最新版本 → Assets（附件）**，下载 **LiveSubtitleTranslator.zip**。朋友已经把这个包发给你，就直接解压。
+2. 完整解压到一个以后不挪动的文件夹，双击 **Start.html**。可以先试听 18 秒示例，或拖入自己的视频和中文字幕，不用安装。
+3. 想听译无字幕视频，准备 [Python 3.11](https://www.python.org/downloads/release/python-3119/) 和 [Ollama](https://ollama.com/download)。打开 **app/Mac.command** 或 **app/Windows.cmd**，选择浏览器。在扩展管理页加载 **app/extension**。[查看详细步骤](app/Install.md#中文指南)
+
+| 想做什么 | 点哪里 |
+| --- | --- |
+| 看网页视频 | 打开实际播放页面，点「随声字幕」图标，再点一次停止 |
+| 看本机视频 | Mac 按 **Option + Shift + L**，Windows 按 **Alt + Shift + L**，拖入视频 |
+| 已有字幕 | 把视频与 SRT 或 VTT 一起拖进扩展播放器。中文直接看，日文只翻译文字 |
+| 下次接着看 | 在「回看」点「保存 SRT」，下次连同原视频一起打开。只包含已经收录的内容 |
+
+支持 macOS 14 以上的 Apple 芯片 Mac，浏览器可选 115、Chrome、Edge、Chromium。Windows x64 是预览版，支持 Chrome、Edge、Chromium，暂未适配 Windows 版 115。受保护视频、内嵌浏览器和某些全屏模式可能无法使用。
+
+首次安装联网下载模型，日常听译在本机完成，不需要账号或麦克风。轻声、多人同时说话时仍可能漏译或误译。程序词汇包含成人场景用语。
+
+公开发行版可在关闭听译后运行 **app/Update.command** 或 **app/Update.cmd**，完成后到浏览器里重新加载扩展。离线包请参考[手动升级](app/Install.md#中文指南)。

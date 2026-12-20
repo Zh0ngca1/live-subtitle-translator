@@ -1,0 +1,57 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#182e32;background:#f5f7f6;font-size:16px}
+body{margin:0;line-height:1.7}
+.wrap{max-width:1030px;margin:auto;padding:0 32px}
+header{background:#fff;border-bottom:1px solid #dfe7e5}
+.top,.brand,.buttons,.tools,footer,.keys,.demo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top,.tools,footer{justify-content:space-between}
+.top{min-height:74px;padding-block:12px}
+.brand{font-weight:650;font-size:19px}
+.brand span,#version{font-size:13px;color:#4c655f;font-weight:450}
+.brand span{border-left:1px solid #d6e1de;padding-left:12px;margin-left:4px}
+#version{background:#edf4f2;border-radius:8px;padding:5px 11px}
+#version.ok{color:#066858;background:#e2f4eb}
+#version.error,#static,#notice{background:#fff2d9;color:#81520a}
+#static,#notice{padding:12px 20px;margin-top:16px;border-radius:12px}
+.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:26px;margin:34px 0 24px}
+.hero section,#guide,.faq,#player{background:#fff;border:1px solid #dde5e2;border-radius:19px;padding:28px 32px}
+.hero .local{background:#e3f3ed;border-color:#cee6dc;display:flex;flex-direction:column;align-items:flex-start}
+.local.over{outline:3px dashed #08735f;outline-offset:-9px}
+.eyebrow{font-size:14px;font-weight:650;letter-spacing:.08em;color:#08735f}
+h1,h2{font-weight:650;margin:0;line-height:1.4;letter-spacing:-.02em}
+h1,.hero h2{font-size:26px;margin-top:9px}
+h2{font-size:22px}
+p{margin:12px 0 20px;color:#405556}
+.hint,footer{font-size:14px;color:#526766}
+.hint{margin:16px 0 0}
+.keys{gap:10px;color:#53716c}
+kbd,.demo b{font:inherit;font-weight:550}
+kbd{color:#203b39;background:#f7f9f8;border:1px solid #d4dfdb;box-shadow:0 2px 0 #d4dfdb;border-radius:8px;min-width:40px;text-align:center;padding:6px 12px}
+i{font-style:normal}
+button,.btn{display:inline-block;font-weight:500;font-family:inherit;font-size:14px;line-height:1.6;padding:8px 14px;border:1px solid #ccdad7;background:white;color:#153d36;border-radius:9px;cursor:pointer}
+button:hover,.btn:hover{background:#eff6f3}
+.primary{background:#086d5b;color:white;border-color:#086d5b}
+.primary:hover{background:#075749}
+button:disabled{opacity:.5;cursor:default}
+#choose{font-size:16px;padding:10px 20px}
+#guide,.faq,#player{margin-bottom:22px}
+#stage{position:relative;background:black;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+#stage video{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+#stage:fullscreen video{width:100vw;height:100vh;max-height:none}
+#screen{position:absolute;top:8px;right:8px;background:#132122d9;color:white;border:1px solid #ffffff36;padding:4px 12px}
+#stage:fullscreen #screen{opacity:0}
+#stage:fullscreen #screen:hover,#stage:fullscreen #screen:focus-visible{opacity:1}
+.tools{margin-top:16px;gap:12px}
+#state{font-size:15px;color:#076c59}
+.demo{background:#162326;border-radius:12px;width:fit-content;color:#fff;padding:8px 12px;gap:7px;font-size:15px}
+.demo span{color:#a4efd2;font-size:14px;margin-right:6px}
+.demo b{padding:1px 6px;text-align:center;min-width:26px}.demo b:first-of-type{background:#384447;border-radius:6px}
+dl{margin:12px 0 0}
+dl div{display:grid;grid-template-columns:160px 1fr;gap:10px;padding:15px 0;border-bottom:1px solid #e7ecea}
+dl div:last-child{border:0;padding-bottom:0}
+dt{font-weight:600}dd{margin:0;color:#405556}
+details{border-top:1px solid #e7ecea;padding:13px 0}details:first-of-type{margin-top:16px}summary{cursor:pointer;font-weight:550}
+details p{margin-bottom:0}footer{padding:4px 0 28px}button:focus-visible,summary:focus-visible,label:focus-visible{outline:3px solid #53b69c}
+@media(max-width:800px){.wrap{padding-inline:16px}.hero{grid-template-columns:1fr;gap:14px;margin:18px 0}.hero section,#guide,.faq,#player{padding:20px}dl div{grid-template-columns:1fr;gap:2px}h1,.hero h2{font-size:23px}.demo{gap:3px}.brand span{display:none}}
+@media print{#player,#choose,#static,#notice,footer{display:none!important}body{font-size:13px}details>*{display:block!important}.hero{margin:12px 0}.wrap{padding:0}.hero section,#guide,.faq{padding:16px;margin-bottom:12px}}

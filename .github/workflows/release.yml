@@ -1,0 +1,35 @@
+name: 发布随声字幕 · Live Subtitle Translator
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+concurrency:
+  group: publish-live-subtitle-translator
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: 校验并生成安装包
+        env:
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          python3 -IB tools/check.py
+          if [[ "$PRIVATE_REPOSITORY" != "false" ]]; then unset GITHUB_REPOSITORY; fi
+          python3 -IB tools/package.py
+          (cd dist && sha256sum --check LiveSubtitleTranslator.zip.sha256)
+      - name: 发布固定文件名的正式版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" dist/LiveSubtitleTranslator.zip dist/LiveSubtitleTranslator.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "随声字幕 · Live Subtitle Translator $GITHUB_REF_NAME" \
+            --notes "Download LiveSubtitleTranslator.zip, extract it and open Start.html. 请下载 LiveSubtitleTranslator.zip，完整解压后打开 Start.html。"

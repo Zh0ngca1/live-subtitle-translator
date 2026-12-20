@@ -1,0 +1,29 @@
+# Live Subtitle Translator · 随声字幕
+
+[简体中文](README.zh-CN.md) · [Installation and playback](app/Install.md)
+
+Read **Simplified Chinese subtitles** as Japanese dialogue plays in your browser or in a local video. Two lines can stay visible together. Missed something? Open **回看** to pause and jump back to a line.
+
+## Start watching
+
+1. On the project page open **Releases → Latest → Assets** and download **LiveSubtitleTranslator.zip**. If a friend sent you that file, you already have it.
+2. Extract the entire zip into a folder you can keep. Open **Start.html** for a short preview or drop in a video with its Chinese SRT or VTT. No installation needed for either.
+3. For live captions, install [Python 3.11](https://www.python.org/downloads/release/python-3119/) and [Ollama](https://ollama.com/download). Open **app/Mac.command** or **app/Windows.cmd**, choose your browser, then load **app/extension** from the browser's extensions page. [Step-by-step guide](app/Install.md)
+
+| Where you watch | How to start |
+| --- | --- |
+| A browser tab | Play the video and click 随声字幕. Click again to stop. |
+| A local video | Press **Option + Shift + L** on Mac or **Alt + Shift + L** on Windows. Drop in a video, optionally with a Japanese or Chinese subtitle file. |
+| A repeat viewing | Choose **回看 → 保存 SRT** during the first viewing. Next time, open the video with that file. Only captured lines are saved. |
+
+**Apple silicon Mac, macOS 14+** supports 115, Chrome, Edge and Chromium. **Windows x64** is a preview for Chrome, Edge and Chromium. Windows 115 is unsupported. Protected players, native fullscreen and embedded browsers can prevent captioning. The overlay controls and output are in Chinese.
+
+Speech and translation run locally. Setup downloads models. No microphone, account or cloud transcription is needed. Soft speech and overlapping voices can lead to missed or wrong subtitles. The model vocabulary includes adult dialogue.
+
+## Updates
+
+In a public release, close playback, run **app/Update.command** or **app/Update.cmd** and reload the extension when prompted. Offline copies use a [downloaded release](app/Install.md#updates). Only install code from a publisher you trust.
+
+## Source files
+
+`app/extension` contains the browser player. `app/host` runs recognition and translation. `tools` builds the download. To build from source with Python 3.11 and Node installed, run `python3.11 -IB tools/check.py` and then `python3.11 -IB tools/package.py`. Extract the archive from `dist` to install. The source tree does not include downloaded models or a configured update channel.

@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "随声字幕 · 日语转中文",
+  "version": "1.18.0",
+  "options_page": "help.html",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyoH37gDYpFWGvlY8n/scn9Pb2xCgEJKJyiy6dAj0EfelKnmuLcqNuzLv3U8umfhqrrCHoQ1VYJhPvkmu7gb6Vi8563v5FB86+Wiatdka0JhegRlqPH3L0d4nkrQQqFPBKj9IoKhJdUNCt/4qs95uybSR9cdraGdcm64iJ/4/7BTj2THyV3PY8sRmVF16HPv5S4S2xu8qbSS2CZJSI24XnNij4lpzsRqXt3Q8dehc2aNXpP4F9EGbK0mFsBMtW7jxNFRvv1g5lhNzuxR0OwC6ZNyCHziupb+3FXL5uq+yZBWZYMsFLc8iidoBy//FWJZOOaN1ibu9UcSYa5L5OY2H5QIDAQAB",
+  "minimum_chrome_version": "116",
+  "description": "双句留屏，点回看可跳到原句。网页听译 Alt+Shift+J，本机视频 Alt+Shift+L。Mac 上 Alt 为 Option。",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "tabCapture",
+    "scripting",
+    "offscreen",
+    "nativeMessaging",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "随声字幕 · 开启或停止日语听译",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "commands": {
+    "open-local": {
+      "description": "打开本机视频和使用手册",
+      "suggested_key": {
+        "default": "Alt+Shift+L",
+        "mac": "Alt+Shift+L"
+      }
+    },
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+J",
+        "mac": "Alt+Shift+J"
+      }
+    }
+  }
+}
