@@ -57,13 +57,19 @@ def prepare_audio():
     """An optional wheel in the application environment. Never required for live captions."""
     if WIN:return
     probe=[str(kit.PYTHON),'-IB','-c','import av; assert av.__version__ != "18.1.0"']
-    if subprocess.run(probe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:return
+    try:
+        if subprocess.run(probe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=90).returncode==0:return
+    except subprocess.TimeoutExpired:
+        print('Real-time audio available / 预读组件启动较慢，仍可实时听译。',flush=True)
+        return
     print('Optional local audio decoder / 正在准备本机视频预读组件 PyAV 18.1.1…',flush=True)
     try:
         subprocess.run([str(kit.PYTHON),'-I','-m','pip','--isolated','install','--quiet',
             '--only-binary=:all:','--no-deps','--no-cache-dir','--disable-pip-version-check',
             '--retries','1','--timeout','15','av==18.1.1'],check=True,timeout=240,stdout=subprocess.DEVNULL)
-        subprocess.run(probe,check=True,timeout=15)
+        subprocess.run(probe,check=True,timeout=90,stderr=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        print('Real-time audio available / 预读组件准备超时，仍可实时听译。',flush=True)
     except (OSError,subprocess.SubprocessError):
         print('Real-time audio available / 预读组件暂未装好，仍可实时听译。',flush=True)
 
