@@ -1,6 +1,6 @@
 """Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
 import os, pathlib, struct, sys, json, time, threading, statistics, collections
-VERSION='1.19.0'
+VERSION='1.20.0'
 if sys.platform=='win32':
     import msvcrt
     for stream in (sys.stdin,sys.stdout):

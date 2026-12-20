@@ -619,6 +619,9 @@ class Engine:
 
     def _translate(self):
         from continuity import Continuity
+        from domain import topic
+        # Keep only the generation and media time of the last clear cue.
+        scene=None
         context=Continuity()
         preview=None
         while not self.stopping:
@@ -640,6 +643,13 @@ class Engine:
                 after_asr=time.monotonic()
                 wait=max(0.,after_asr-job['submitted']-asr)
                 prior=context.history(job,ja)
+                sense=topic(ja) if job['kind']=='asr' else 0
+                active=bool(scene and scene[0]==g and 0<=job['end']-scene[1]<=10
+                            and job['kind']=='asr' and not job.get('weak_turn') and sense>=0)
+                if not job['partial']:
+                    if sense<0 or job['kind']!='asr':scene=None
+                    elif sense and not any(job.get(k) for k in ('weak_turn','rescue','gap')):
+                        scene=(g,job['end'])
                 if preview and preview[:3]==(g,job['key'],ja):
                     zh=preview[3]
                     self.counters['shared']+=1
@@ -648,6 +658,7 @@ class Engine:
                     spoken=inside.conditional(method)
                     part=self.translator.run(body,prior,speech=True)
                     zh=(spoken or '')+(part or '')
+                elif active:zh=self.translator.run(ja,prior,speech=True,scene=True)
                 else:zh=self.translator.run(ja,prior,speech=job["kind"]=="asr")
                 if self.stopping or g!=self.generation:continue
                 if not zh:

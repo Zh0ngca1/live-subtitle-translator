@@ -9,7 +9,7 @@ else:
     from simplified import simplified
 from intimate import dialogue
 from turns import reply,colloquial,polish
-from domain import hints, speech_terms
+from domain import hints, speech_terms, sense_event
 from listening import resolve
 from phrasing import phrase
 import dialogue as ctx
@@ -105,8 +105,13 @@ class LocalTranslator:
             return False
         return True
 
-    def run(self,line,prior=None,timeout=12,speech=False):
+    def run(self,line,prior=None,timeout=12,speech=False,*,scene=False):
         line=line.strip()
+        direct=sense_event(line,prior[0] if prior else '',
+                           prior[2] if prior and len(prior)>2 else '',scene,speech)
+        if direct:
+            self.counts['event_sense']=self.counts.get('event_sense',0)+1
+            return direct
         if speech:
             prev=prior[0][-60:] if prior and ctx.safe(prior[0]) else ''
             prev=prev if not re.search('[<>｜〖〗]',prev) else ''
