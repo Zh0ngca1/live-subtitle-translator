@@ -26,3 +26,5 @@
 首次安装联网下载模型，日常听译在本机完成，不需要账号或麦克风。轻声、多人同时说话时仍可能漏译或误译。程序词汇包含成人场景用语。
 
 公开发行版可在关闭听译后运行 **app/Update.command** 或 **app/Update.cmd**，完成后到浏览器里重新加载扩展。离线包请参考[手动升级](app/Install.md#中文指南)。
+
+**Mac 检查更新失败？** 若浏览器能正常下载，Python 显示 `CERTIFICATE_VERIFY_FAILED`，且使用的是 python.org 安装包，打开「应用程序 → Python 3.11 → Install Certificates.command」，完成后再试。[Python 安装说明](https://docs.python.org/3/using/mac.html)。若只想本次使用 macOS 系统证书，在已安装的 **app** 文件夹打开终端，运行 `SSL_CERT_FILE=/etc/ssl/cert.pem python3.11 -IB update.py`。请保持 HTTPS 验证开启，也可以下载页面顶部的压缩包，按手动升级步骤操作。

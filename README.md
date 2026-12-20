@@ -28,6 +28,8 @@ Speech and translation run locally. Setup downloads models. No microphone, accou
 
 In a public release, close playback, run **app/Update.command** or **app/Update.cmd** and reload the extension when prompted. Offline copies use a [downloaded release](app/Install.md#updates). Only install code from a publisher you trust.
 
+**Mac update check failed?** If the download link works in your browser but Python reports `CERTIFICATE_VERIFY_FAILED`, open **Applications → Python 3.11 → Install Certificates.command** for the installer from python.org, then retry. [Python installation guide](https://docs.python.org/3/using/mac.html). To use the macOS certificate bundle for one update only, open Terminal in the installed **app** folder and run `SSL_CERT_FILE=/etc/ssl/cert.pem python3.11 -IB update.py`. Keep HTTPS verification enabled. You can also download the zip above and use the offline update steps.
+
 ## Source files
 
 `app/extension` contains the browser player. `app/host` runs recognition and translation. `tools` builds the download. To build from source with Python 3.11 and Node installed, run `python3.11 -IB tools/check.py` and then `python3.11 -IB tools/package.py`. Extract the archive from `dist` to install. The source tree does not include downloaded models or a configured update channel.
