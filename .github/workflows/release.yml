@@ -1,6 +1,7 @@
 name: 发布随声字幕 · Live Subtitle Translator
 on:
   push:
+    branches: [main]
     tags: ['v*.*.*']
 permissions:
   contents: write
@@ -26,25 +27,30 @@ jobs:
           with tempfile.TemporaryDirectory() as tmp:
               with zipfile.ZipFile('dist/LiveSubtitleTranslator.zip') as z:
                   z.extractall(tmp)
-              app = Path(tmp) / 'LiveSubtitleTranslator' / 'app'
+              app = Path(tmp).resolve() / 'LiveSubtitleTranslator' / 'app'
               setup = runpy.run_path(str(app / 'setup.py'), run_name='caption_setup')
               kit = setup['kit']
               kit.verify_files()
               version = kit.manifest()
               subprocess.run([sys.executable, '-IB', '-m', 'venv', '--without-pip', str(app / '.venv')], check=True)
               kit.launcher()
-              def check_status(expected):
+              def check_status(expected, direct=False, prefix=b''):
                   body = json.dumps({'type': 'init', 'check': True}).encode()
                   message = struct.pack('<I', len(body)) + body
-                  data = subprocess.run([str(kit.EXE), kit.ORIGIN], input=message, capture_output=True, timeout=20, check=True).stdout
+                  command = [str(kit.PYTHON), '-IBu', '-X', 'utf8', str(kit.HOST/'service.py')] if direct else [str(kit.EXE)]
+                  data = subprocess.run([*command, kit.ORIGIN], input=prefix+message, capture_output=True, timeout=20, check=True).stdout
                   assert len(data) >= 4 and struct.unpack('<I', data[:4])[0] == len(data)-4
                   reply = json.loads(data[4:])
-                  assert reply['version'] == version and reply['desktop'] == expected, reply
+                  assert reply.get('version') == version and reply.get('desktop') == expected, reply
+              check_status('available', direct=True)
+              check_status('available', direct=True, prefix=bytes.fromhex('efbbbf'))
               check_status('available')
               setup['desktop_build'](version)
+              check_status('installed', direct=True)
               check_status('installed')
               print('Windows desktop self-check and browser connection passed', version)
   release:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 6

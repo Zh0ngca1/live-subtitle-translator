@@ -24,9 +24,16 @@ def read_frame(n):
         data.extend(piece)
     return bytes(data)
 
-def recv():
+def recv(bridge_start=False):
     head=read_frame(4)
     if not head:return None
+    # A .NET Framework StreamWriter can prefix the child pipe with a UTF-8
+    # preamble. Only the first Windows frame can have it. It cannot be a
+    # valid length within the 64 KiB native message limit.
+    if bridge_start and head.startswith(bytes.fromhex("efbbbf")):
+        rest=read_frame(3)
+        if not rest:return None
+        head=head[3:]+rest
     n,=struct.unpack('=I',head)
     if not 0<n<=65536:raise ValueError('size')
     data=read_frame(n)
@@ -215,7 +222,7 @@ def desktop_install(login):
 def run():
     config=json.loads((ROOT/'local.suisheng.captions.json').read_text(encoding='utf-8'))
     if len(sys.argv)<2 or sys.argv[1] not in config['allowed_origins']:return
-    hello=recv()
+    hello=recv(bridge_start=sys.platform=='win32')
     if not hello or hello.get('type')!='init':return
     if hello.get('check'):
         if hello.get('desktop')=='install':
