@@ -10,7 +10,211 @@ if(!/Mac/.test(navigator.platform)){
   $('webkey').textContent='Alt + Shift + J';$('webkey').ariaLabel='Alt Shift J';
   $('localkey').textContent='Alt + Shift + L';
 }
+'use strict';
+// Read only a File/Blob handed to the extension by the user. Progressive MP4
+// with one unprotected AAC-LC track. Unfamiliar layouts use ordinary capture.
+(()=>{
+  const rate=16000, limit=8*1024*1024;
+  function check(b){if(!b)throw new Error('Unsupported media timeline')}
+  const tag=(v,i)=>String.fromCharCode(...new Uint8Array(v.buffer,v.byteOffset+i,4));
+  const wide=(v,i)=>{const n=Number(v.getBigUint64(i));check(Number.isSafeInteger(n));return n};
+  function boxes(v,type,at=0){
+    const found=[];
+    for(let i=at,count=0;i<v.byteLength;count++){
+      check(count<8192);
+      let n=v.getUint32(i),h=8;
+      const kind=tag(v,i+4);
+      if(n===1){n=wide(v,i+8);h=16}
+      check(n>=h&&n<=v.byteLength-i);
+      if(kind===type)found.push(new DataView(v.buffer,v.byteOffset+i+h,n-h));
+      i+=n;
+    }
+    return found;
+  }
+  const box=(v,k,i=0)=>{const list=boxes(v,k,i);check(list.length===1);return list[0]};
+  async function slice(f,a,b,signal){
+    signal.throwIfAborted();check(a>=0&&a<b&&b<=f.size&&b-a<=limit);
+    const buf=await f.slice(a,b).arrayBuffer();
+    signal.throwIfAborted();check(buf.byteLength===b-a);return new DataView(buf);
+  }
+  function descriptor(v,p,type){
+    check(v.getUint8(p++)===type);
+    let length=0,n;
+    for(let i=0;i<4;i++){n=v.getUint8(p++);length=length*128+(n&127);if(n<128)break}
+    check(n<128&&p+length<=v.byteLength);
+    return new DataView(v.buffer,v.byteOffset+p,length);
+  }
+  function audioHeader(table){
+    const stsd=box(table,'stsd');check(stsd.getUint32(4)===1);
+    const mp4a=box(stsd,'mp4a',8);
+    check(mp4a.getUint16(8)===0&&!boxes(mp4a,'sinf',28).length);
+    const es=descriptor(box(mp4a,'esds',28),4,3);check(!(es.getUint8(2)&224));
+    const config=descriptor(es,3,4);check(config.getUint8(0)===64);
+    const bytes=descriptor(config,13,5),asc=bytes.getUint16(0);check(bytes.byteLength<=12);
+    const ch=asc>>3&15,index=asc>>7&15;
+    const hz=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350][index];
+    check((asc>>11)===2&&!(asc&7)&&[1,2].includes(ch)&&hz>=16000&&hz<=48000);
+    return {hz,index,ch,asc:btoa(String.fromCharCode(...new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength)))};
+  }
+  function indexTrack(meta,mdat){
+    check(!boxes(meta,'mvex').length&&!boxes(meta,'pssh').length);
+    const tracks=boxes(meta,'trak').filter(t=>tag(box(box(t,'mdia'),'hdlr'),8)==='soun');
+    check(tracks.length===1);
+    const t=tracks[0],mdia=box(t,'mdia'),mdhd=box(mdia,'mdhd'),tab=box(box(mdia,'minf'),'stbl');
+    const {hz,index,ch,asc}=audioHeader(tab);
+    check(mdhd.getUint8(0)<=1&&mdhd.getUint32(mdhd.getUint8(0)?20:12)===hz);
+    for(const key of ['ctts','senc','saiz','saio'])check(boxes(tab,key).length===0);
+    let trim=0;
+    if(boxes(t,'edts').length){
+      const el=box(box(t,'edts'),'elst'),large=el.getUint8(0);
+      check(large<=1&&el.getUint32(4)===1&&el.getUint32(large?24:16)===65536);
+      trim=large?Number(el.getBigInt64(16)):el.getInt32(12);
+      check(trim>=0&&trim<hz);
+    }
+    const sizes=box(tab,'stsz'),count=sizes.getUint32(8);
+    check(count>2&&count<600000&&sizes.getUint32(4)===0&&sizes.byteLength===12+count*4);
+    const times=box(tab,'stts'),groups=times.getUint32(4);
+    check(groups===1||groups===2);
+    check(times.getUint32(8)===count-(groups-1)&&times.getUint32(12)===1024);
+    if(groups===2)check(times.getUint32(16)===1&&times.getUint32(20)<=1024);
+    const large=!!boxes(tab,'co64').length,offset=box(tab,large?'co64':'stco'),chunks=offset.getUint32(4);
+    const stsc=box(tab,'stsc'),rows=stsc.getUint32(4);
+    check(rows>0&&rows<=chunks&&chunks<=count&&stsc.getUint32(8)===1);
+    const starts=new Float64Array(count),lens=new Uint16Array(count);
+    let j=0,k=0,end=mdat[0];
+    for(let i=0;i<chunks;i++){
+      if(k+1<rows&&stsc.getUint32(20+12*k)===i+1)k++;
+      let pos=large?wide(offset,8+8*i):offset.getUint32(8+4*i);
+      const n=stsc.getUint32(12+12*k);
+      check(pos>=end&&n>0&&n<=count-j&&stsc.getUint32(16+12*k)===1);
+      for(let x=0;x<n;x++,j++){
+        const len=sizes.getUint32(12+4*j);
+        check(len>0&&len<=8184);starts[j]=pos;lens[j]=len;pos+=len;
+      }
+      end=pos;check(end<=mdat[1]);
+    }
+    check(j===count&&k===rows-1);
+    return {starts,lens,hz,index,ch,trim,count,asc};
+  }
+  async function open(file,duration,signal){
+    check(file instanceof Blob&&Number.isFinite(duration)&&duration>0);
+    let meta,mdat;
+    for(let pos=0,k=0;pos<file.size;k++){
+      check(k<80);
+      const head=await slice(file,pos,Math.min(file.size,pos+16),signal);
+      const kind=tag(head,4),sz=head.getUint32(0),h=sz===1?16:8,n=sz===1?wide(head,8):sz;
+      check(n>=h&&n<=file.size-pos&&!['moof','pssh'].includes(kind));
+      if(kind==='moov'){check(!meta);meta=await slice(file,pos+h,pos+n,signal)}
+      if(kind==='mdat'){check(!mdat);mdat=[pos+h,pos+n]}
+      pos+=n;
+    }
+    check(meta&&mdat);
+    const info=indexTrack(meta,mdat),{hz,count,trim}=info;
+    const total=Math.round((count*1024-trim)*rate/hz);
+    check(Math.abs(total/rate-duration)<.14);
+    async function packet(first,sig){
+      const {starts,lens}=info;
+      const end=Math.min(count,first+Math.min(16,Math.max(1,Math.floor(hz*.245/1024))));
+      let n=0;const lengths=[];
+      for(let i=first;i<end&&n+lens[i]<=32768;i++){
+        lengths.push(lens[i]);n+=lens[i];
+      }
+      const last=first+lengths.length-1;
+      const start=starts[first];
+      const v=await slice(file,start,starts[last]+lens[last],sig);
+      const bytes=new Uint8Array(n);
+      for(let i=first,k=0;i<=last;i++){
+        bytes.set(new Uint8Array(v.buffer,starts[i]-start,lens[i]),k);k+=lens[i];
+      }
+      const data=bytes.toBase64?bytes.toBase64():btoa(String.fromCharCode(...bytes));
+      return {index:first,data,lengths,last:last===count-1};
+    }
+    const transport={packet,asc:info.asc,hz,count,trim};
+    return transport;
+  }
+  globalThis.FileAudio={open};
+})();
+'use strict';
+// The clock uses the currentTime of the visible video. A bounded window
+// supplies a single recognizer and holds text until its own media interval.
+class FileWindow {
+  constructor(v,index,send,display,fallback){
+    this.v=v;this.index=index;this.send=send;this.display=display;this.fallback=fallback;
+    this.g=0;this.closed=false;this.reset();
+  }
+  reset(){
+    if(this.closed)return;
+    clearTimeout(this.timer);
+    this.abort?.abort();this.abort=new AbortController();this.g++;
+    this.pending=[];this.busy=false;this.last=-1;this.start=Math.floor(this.v.currentTime*16000);
+    this.i=Math.max(0,Math.floor((this.start/16000*this.index.hz+this.index.trim)/1024)-4);
+    this.first=true;
+  }
+  clock(m){
+    if(this.closed)return;
+    if(m.reset)this.reset();
+    if(!m.eco||m.rate!==1)return this.fail();
+    this.enabled=m.playing&&!m.cached;
+    clearTimeout(this.timer);if(this.enabled)this.run();
+  }
+  cue(m){
+    if(this.closed||m.fileGen!==this.g||m.partial||m.key<=this.last||!Number.isFinite(m.begin)||!Number.isFinite(m.end))return;
+    if(this.pending.length>=24)return this.fail();
+    this.last=m.key;this.pending.push(m);this.flush();
+    if(this.i>=this.index.count)this.run();
+  }
+  active(){return !this.closed&&this.enabled&&!this.v.paused&&!this.v.seeking&&!this.v.ended&&this.v.readyState>=2}
+  flush(){
+    if(!this.active())return;
+    const t=this.v.currentTime;
+    while(this.pending.length&&this.pending[0].begin+.15<=t){
+      const cue=this.pending.shift();
+      if(t<cue.end+1.5)this.display(cue);
+    }
+  }
+  async run(){
+    if(!this.active()||this.busy)return;
+    clearTimeout(this.timer);this.flush();
+    const g=this.g,src=this.index,signal=this.abort.signal;
+    const lead=()=>((this.i*1024-src.trim)/src.hz)-this.v.currentTime;
+    let wait=165;
+    if(this.v.playbackRate!==1||this.v.mediaKeys||this.v.srcObject||lead() < -1.2)return this.fail();
+    if(this.i<src.count&&lead()<4.68){
+      this.busy=true;
+      try{
+        const packet=await src.packet(this.i,signal);
+        if(signal.aborted||!this.active()||g!==this.g)return;
+        if(this.first)packet.format={asc:src.asc,hz:src.hz,trim:src.trim,start:this.start};
+        this.send({...packet,type:'aac',fileGen:g});
+        this.i+=packet.lengths.length;this.first=false;
+        wait=lead()<4.36?14:135;
+      }catch{if(!signal.aborted)this.fail();return}
+      finally{if(this.g===g)this.busy=false}
+    }
+    if(this.pending.length)wait=Math.min(wait,Math.max(20,1000*(this.pending[0].begin+.14-this.v.currentTime)));
+    if(this.active()&&!signal.aborted&&(this.pending.length||this.i<src.count))
+      this.timer=setTimeout(()=>this.run(),wait);
+  }
+  fail(){if(this.closed)return;this.stop();this.fallback()}
+  stop(){
+    this.closed=true;clearTimeout(this.timer);this.abort?.abort();this.pending=[];
+    this.index=null;this.g++;
+  }
+}
+
+let localMedia=null;
 const fileTracks=new Map();
+async function liveFallback(s){
+  if(s!==active||s.switching)return;
+  s.switching=true;s.window?.stop();s.window=null;s.index=null;
+  try{
+    if(s.clock&&s.client)s.client.postMessage({...s.clock,reset:true});
+    if(!s.node)await attachAudio(s);
+    if(active===s)report('本机听译已开启');
+  }catch{if(active===s)closeSession('音频处理未就绪，请重新开启字幕')}
+  finally{s.switching=false}
+}
+
 let selected='',active=null,audio=null,source=null,track=null,operation=0,loading=false,pendingSub=null;
 const info=text=>{$('notice').hidden=!text;$('notice').textContent=text};
 const report=text=>{$('state').textContent=text};
@@ -22,14 +226,32 @@ const update=()=>{
 };
 async function check(){
   const box=$('version');
-  $('retry').hidden=true;
+  $('retry').hidden=true;$('retry').textContent='重新连接';$('retry').onclick=check;
   box.textContent='扩展 '+ext+' · 正在检查本机连接';
   try{
     const m=await chrome.runtime.sendNativeMessage('local.suisheng.captions',{type:'init',check:true});
     if(m.type!=='connected')throw Error();
     const matches=ext===m.version;
+    document.title='随声字幕 '+ext+(matches?' · 已连接':' · 本机服务 '+m.version+' · 版本不一致');
     box.className=matches?'ok':'error';$('retry').hidden=matches;
     box.textContent='扩展 '+ext+' · 本机服务 '+(m.version||'版本未知')+(matches?' · 已连接':' · 版本不一致，请在应用管理中重新加载随声字幕');
+    if(!matches&&!active&&!selected){
+      // A local update can replace files while Chromium still has the old
+      // manifest loaded. Only offer a reload for a matching on-disk release.
+      try{
+        const disk=await (await fetch(chrome.runtime.getURL('manifest.json'),{cache:'no-store'})).json();
+        if(disk.version===m.version&&!active&&!selected){
+          const reload=()=>{if(!active&&!selected)chrome.runtime.reload()};
+          $('retry').textContent='重新加载扩展';
+          $('retry').onclick=reload;
+          if(location.hash==='#reload'){
+            history.replaceState(null,'',location.pathname);
+            box.textContent='正在加载本机已安装的版本 '+m.version;
+            reload();
+          }
+        }
+      }catch{}
+    }
   }catch{box.className='error';box.textContent='听译暂未连接 · 仍可使用中文字幕文件';$('retry').hidden=false}
 }
 $('retry').onclick=check;
@@ -43,6 +265,7 @@ chrome.commands.getAll().then(list=>{
   if(local!==undefined)$('localkey').textContent=local||'扩展快捷键设置里分配的按键';
 }).catch(()=>{});
 function releaseAudio(s){
+  s.read?.abort();s.window?.stop();s.window=null;s.index=null;
   if(s.node){s.node.port.onmessage=null;s.node.disconnect()}
   if(s.bus){try{source.disconnect(s.bus)}catch{}s.bus.stream.getTracks().forEach(t=>t.stop())}
   if(s.analysis)s.analysis.close().catch(()=>{});
@@ -66,7 +289,7 @@ function clearTrack(){
   track.mode='disabled';update();
 }
 function clearFile(){
-  operation++;pendingSub=null;
+  operation++;pendingSub=null;localMedia=null;
   closeSession();video.pause();clearTrack();
   video.removeAttribute('src');video.load();
   if(selected)URL.revokeObjectURL(selected);
@@ -83,7 +306,7 @@ function emit(m){
     $('guide').scrollIntoView({behavior:'smooth'});return;
   }
   if(m.type==='end'){closeSession();return}
-  if(m.type==='clock'){s.clock=m;syncAnalysis(s)}
+  if(m.type==='clock'){s.clock=m;syncAnalysis(s);s.window?.clock(m)}
   if(s.client)try{s.client.postMessage(m)}catch{closeSession('连接已断开，请重新开启')}
 }
 globalThis.localCaptions={emit};
@@ -129,7 +352,14 @@ async function begin(play=false){
   try{
     const response=captionOverlay.start(s.sid);
     if(!response.ok)throw Error('画面未就绪');
-    if(response.mode==='audio')await attachAudio(s);
+    if(response.mode==='audio'){
+      if(localMedia&&response.eco&&video.playbackRate===1&&!video.mediaKeys){
+        s.read=new AbortController();
+        try{s.index=await FileAudio.open(localMedia,video.duration,s.read.signal)}catch{}
+      }
+      if(s!==active)return;
+      if(!s.index)await attachAudio(s);
+    }
     if(s!==active)return;
     const port=s.client=chrome.runtime.connect({name:'local-file'});
     port.onDisconnect.addListener(()=>{
@@ -139,18 +369,32 @@ async function begin(play=false){
     port.onMessage.addListener(m=>{
       if(s!==active||m.sid!==s.sid)return;
       if(m.type==='stop'){closeSession(m.error||'字幕已关闭',false);return}
+      if(m.type==='fallback'){
+        if(s.window?.g===m.fileGen)liveFallback(s);return
+      }
+      if(m.type==='cue'&&m.fileGen!=null){
+        s.window?.cue(m);return;
+      }
       captionOverlay.receive(m);
       if(m.type==='notice')report(m.text);
       if(m.type==='ready'){
         s.ready=true;
-        report(m.mode==='zh'?'原片中文字幕 · 无需听译':m.mode==='ja'?'日文字幕翻译中':'本机听译已开启');
+        if(s.index){
+          s.window?.stop();
+          if(m.localFile&&s.clock?.eco&&video.playbackRate===1){
+            s.window=new FileWindow(video,s.index,
+              packet=>emit({...packet,sid:s.sid}),msg=>{if(s===active)captionOverlay.receive(msg)},()=>liveFallback(s));
+            if(s.clock)s.window.clock(s.clock);
+          }else liveFallback(s);
+        }
+        report(m.mode==='zh'?'原片中文字幕 · 无需听译':m.mode==='ja'?'日文字幕翻译中':s.window?'本机听译已开启 · 音频预读':'本机听译已开启');
         if(s.play){
           s.play=false;
           video.play().catch(()=>{if(active===s)report('字幕已就绪，点视频播放')});
         }
       }
     });
-    port.postMessage({type:'begin',sid:s.sid,mode:response.mode,fast:s.clock?.fast??response.fast,eco:s.clock?.eco??response.eco});
+    port.postMessage({type:'begin',localFile:!!s.index,sid:s.sid,mode:response.mode,fast:s.clock?.fast??response.fast,eco:s.clock?.eco??response.eco});
     if(s.clock)port.postMessage(s.clock);
   }catch{
     if(active===s)closeSession('字幕未能启动，请检查本机服务后重试');
@@ -164,7 +408,7 @@ function toggle(){
 function selectFile(file,sub=null){
   if(!file)return;
   clearFile();
-  selected=URL.createObjectURL(file);loading=true;pendingSub=sub;
+  localMedia=file;selected=URL.createObjectURL(file);loading=true;pendingSub=sub;
   panel.hidden=false;report('正在读取文件…');update();
   // Unlock audio during the file selection gesture, before model loading.
   if(!sub||audio)try{readyAudio().catch(()=>{})}catch{}

@@ -12,6 +12,12 @@ Open **Start.html** in the extracted folder for an 18-second preview with prepar
 4. **Connect your browser.** In 115 open 应用管理. In Chrome open `chrome://extensions` or in Edge `edge://extensions`. Review permissions. Enable Developer mode, select **Load unpacked** and choose the folder named **extension** inside **app**. It contains manifest.json. Pin 随声字幕. Open its **Options** and check that both versions match and the label ends with **已连接** (connected).
 5. **Watch.** Click the icon on the video tab or use **Option + Shift + J**. To watch a file use **Option + Shift + L** and drop it into the extension player. On Windows substitute Alt for Option. If a shortcut is taken, use the icon or Options. In Options you can play the sample through the actual models.
 
+## Local audio read-ahead on Mac
+
+Mac setup also tries to install the optional PyAV 18.1.0 audio decoder from PyPI in the private environment. On an existing installation, update first, then run **Mac.command** again and select the same browser. If the component is unavailable, real-time listening still works.
+
+Drop in a progressive MP4 with a single AAC-LC audio track. Use normal speed and **低耗**. The label **音频预读** means read-ahead is active. It feeds the same local recognizer a few seconds early. Captions wait for the matching part of the video. A speed or listening mode change returns to real-time listening. Restore normal speed and 低耗, then stop and restart captions to try read-ahead again. Web pages keep using live audio.
+
 ## Captions and controls
 
 Move the pointer to the upper right of the video. **低耗** is the default, with fewer repeat passes. Click it to cycle through **稳句** (allow more retries) and **抢先** (earlier previews that can change). Use A−, A+ and the arrows to adjust the text. **ⓘ** shows the current source and recent display latency. **回看** pauses and lists up to 80 recent lines. Select a line to seek, or choose **保存 SRT** to save up to 2,500 captured lines, including lines outside the list. This file stays in your downloads. Closing captions or switching videos clears the session history.
@@ -24,7 +30,7 @@ Click × to stop listening. Switching tabs does not stop a playing session. The 
 
 ## Updates
 
-Close the player and stop captions. In public releases, run Update.command or Update.cmd in **app**, check the publisher and version, and type Y to apply. The updater contacts GitHub on demand. Reload the extension on its management page. Check both versions in Options.
+Close the player and stop captions. In public releases, run Update.command or Update.cmd in **app**, check the publisher and version, and type Y to apply. The updater contacts GitHub on demand. Reload the extension on its management page. Check both versions in Options. If they differ, **重新加载扩展** reloads installed files when the local package matches the service. You can also explicitly open `chrome-extension://ccmoabknaggkdaekphicedipnolfafkj/help.html#reload` after closing captions to request that same local reload. No update is downloaded.
 
 For a trusted offline archive or a first migration, unpack the new release separately. From its **app** folder run `python3.11 -IB update.py --archive "/path/to/LiveSubtitleTranslator.zip" --target "/path/to/old/app"`. Substitute the real paths, including the old folder name 应用 if applicable. On Windows use `py -3.11` in place of `python3.11`. Keep using the original installed folder. To restore the previous application files, run `python3.11 -IB update.py --rollback` there and reload the extension. If the installer reports changed dependencies or permissions, follow the release notes before proceeding.
 
@@ -41,6 +47,12 @@ Check that Ollama is available, the folder has not moved and the selected browse
 3. 安装 64 位 [Python 3.11](https://www.python.org/downloads/release/python-3119/) 和 [Ollama](https://ollama.com/download)，打开一次 Ollama。双击 app 里的 Mac.command 或 Windows.cmd，按序号选浏览器，等到显示文件夹路径。若系统有管理限制，请保留系统保护。
 4. 在 115 打开「应用管理」，Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`。了解权限后打开开发者模式，选「加载已解压的扩展程序」，选 **app 里的 extension 文件夹**。固定图标，右键打开「选项」，确认两个版本相同并显示「已连接」。这里的示例会真实运行模型。
 5. 网页打开播放器后点随声图标，或按 **Option + Shift + J**。本机视频按 **Option + Shift + L**，拖进视频，建议 H.264 + AAC 的 MP4。Windows 把 Option 换成 Alt。快捷键冲突时可直接打开扩展选项。
+
+**确认更新**　请先关闭字幕与播放器。选项页的两个版本应当一致。若显示「重新加载扩展」，点一下即可加载已安装的文件。也可以主动在地址栏打开 `chrome-extension://ccmoabknaggkdaekphicedipnolfafkj/help.html#reload`。只有磁盘中的扩展与本机服务版本匹配且浏览器仍在运行另一版本时才会重新加载。此操作不下载更新。
+
+**本机视频预读**　Mac 安装程序会尝试从 PyPI 将可选的 PyAV 18.1.0 安装到应用自己的环境。旧版用户更新后再运行一次 Mac.command，选原来的浏览器。装不上也能正常实时听译。
+
+在「低耗」模式下原速打开普通 MP4，支持单条 AAC-LC 音轨。看到「音频预读」即已生效，字幕会按画面时间出现。变速或切换模式后改用实时听译。想再试预读，恢复原速和低耗后重新开启听译即可。网页继续实时听译。
 
 **节省资源。** 已有中文 SRT 或 VTT 就和视频一起拖进来，两套模型都不用。日文字幕只翻译文字。建议使用 UTF-8，文件名可用 .ja.srt 或 .zh-CN.srt，判断错误时点「改作日文翻译」或「改作中文原文」。点「改用听译」可重新听声音。压进画面的字幕无法单独读取。内存紧张时建议原速、单视频和「低耗」。对白难听清时试「稳句」，允许更多补听。「抢先」会提前显示可能修改的预览。三种模式使用相同主模型。
 

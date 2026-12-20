@@ -1,6 +1,6 @@
 """Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
 import os, pathlib, struct, sys, json, time, threading, statistics, collections
-VERSION='1.18.0'
+VERSION='1.19.0'
 if sys.platform=='win32':
     import msvcrt
     for stream in (sys.stdin,sys.stdout):
@@ -32,6 +32,75 @@ def recv():
     data=read_frame(n)
     if not data:return None
     return json.loads(data)
+
+# Continuous AAC-LC decoding, restricted to local audio packets.
+from fractions import Fraction
+class AacTrack:
+    def __init__(self,asc,rate,skip,first=0):
+        import av
+        if not (isinstance(asc,bytes) and 2<=len(asc)<=12 and 16000<=rate<=48000 and 0<=skip<rate and first>=0):
+            raise ValueError
+        x=int.from_bytes(asc[:2],'big')
+        if (x>>11!=2 or x&7 or x>>3&15 not in (1,2)
+           or [96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350,0,0,0][x>>7&15]!=rate):raise ValueError
+        self.codec=av.CodecContext.create('aac','r')
+        self.codec.extradata=asc
+        self.codec.thread_count=1
+        self.rate=rate;self.skip=skip;self.sequence=first
+        self.clock=Fraction(1,rate)
+        self.resampler=av.AudioResampler(format='s16',layout='mono',rate=16000)
+        self.av=av
+    def frames(self,items):
+        for raw in items:
+            if not 0<len(raw)<8192:raise ValueError
+            packet=self.av.Packet(raw)
+            packet.time_base=self.clock
+            packet.pts=packet.dts=self.sequence*1024-self.skip
+            self.sequence+=1
+            frames=self.codec.decode(packet)
+            if len(frames)!=1:raise ValueError
+            frame=frames[0]
+            if frame.samples!=1024 or frame.sample_rate!=self.rate or len(frame.layout.channels)>2:raise ValueError
+            if packet.pts<0:
+                if packet.pts<=-1024:continue
+                samples=frame.to_ndarray()[:,-packet.pts:].copy()
+                frame=self.av.AudioFrame.from_ndarray(samples,format=frame.format.name,layout=frame.layout.name)
+                frame.sample_rate=self.rate;frame.pts=0;frame.time_base=self.clock
+            for z in self.resampler.resample(frame):yield z.pts,z.to_ndarray().tobytes()
+    def finish(self):
+        for z in self.resampler.resample(None):yield z.pts,z.to_ndarray().tobytes()
+class LocalSource:
+    """One AAC decoder, monotonic sample clock, no file system or network input."""
+    def __init__(self,body):
+        import base64
+        fmt=body['format']
+        first=body['index']
+        self.decoder=AacTrack(base64.b64decode(fmt['asc'],validate=True),fmt['hz'],fmt['trim'],first)
+        self.pos=int(fmt['start'])
+        if not 0<=self.pos<=24*3600*16000:raise ValueError
+        self.backlog=bytearray()
+    def feed(self,body):
+        import base64
+        raw=base64.b64decode(body['data'],validate=True)
+        sizes=body['lengths']
+        if (body['index']!=self.decoder.sequence or not 0<len(sizes)<=16 or
+            len(raw)>33000 or any(type(n)!=int or not 0<n<8192 for n in sizes) or sum(sizes)!=len(raw)):raise ValueError
+        chunks=[];k=0
+        for n in sizes:chunks.append(raw[k:k+n]);k+=n
+        def collect(seq):
+            for at,s in seq:
+                next_pos=self.pos+len(self.backlog)//2
+                if at>next_pos+1:raise ValueError
+                self.backlog.extend(s[2*max(0,next_pos-at):])
+        collect(self.decoder.frames(chunks))
+        if body.get('last'):
+            collect(self.decoder.finish())
+            if self.backlog:self.backlog.extend(bytes((-len(self.backlog))%2048))
+        while len(self.backlog)>=2048:
+            chunk=self.backlog[:2048]
+            del self.backlog[:2048]
+            self.pos+=1024
+            yield dict(type='pcm',gen=body['gen'],at=self.pos/16000.,rate=1,pcm=base64.b64encode(chunk).decode('ascii'))
 
 class Warmup:
     """Keep native messaging responsive while Core ML rebuilds its cache."""
@@ -122,7 +191,14 @@ def run():
             return
         worker=threading.Thread(target=engine.consume,daemon=True)
         worker.start()
-        send(dict(type='ready',version=VERSION,graceful=True))
+        local_reader=None
+        file_enabled=False
+        if sys.platform=='darwin' and hello.get('localFile') and warm and warm.done.is_set():
+            try:
+                import importlib.util
+                file_enabled=importlib.util.find_spec('av') is not None
+            except (ImportError,ValueError):pass
+        send(dict(type='ready',version=VERSION,graceful=True,localFile=file_enabled))
         event('ready')
         while True:
             msg=recv()
@@ -136,6 +212,19 @@ def run():
                 disposition=warm.handle(msg,send)
                 if disposition=='skip':continue
                 if disposition=='end':break
+            if msg.get('type')=='reset':local_reader=None
+            if msg.get('type')=='aac':
+                if msg.get('gen')!=engine.generation or not file_enabled:continue
+                try:
+                    if local_reader is None:local_reader=LocalSource(msg)
+                    for packet in local_reader.feed(msg):
+                        received+=1
+                        engine.handle(packet)
+                    if time.monotonic()-last_write>6:status('active')
+                except Exception:
+                    file_enabled=False;local_reader=None
+                    send(dict(type='fallback',gen=engine.generation))
+                continue
             if msg.get('type')=='event':
                 if msg.get('reason') in ('source_rebound','element_rebound','host_recovered','audio_resumed','same_page_url','rebuffer','host_restart','audio_lost'):event(msg['reason'])
                 continue

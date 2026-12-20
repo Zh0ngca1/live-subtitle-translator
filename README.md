@@ -24,6 +24,10 @@ Read **Simplified Chinese subtitles** as Japanese dialogue plays in your browser
 
 Speech and translation run locally. Setup downloads models. No microphone, account or cloud transcription is needed. Soft speech and overlapping voices can lead to missed or wrong subtitles. The model vocabulary includes adult dialogue.
 
+### Local playback on Mac
+
+The default **低耗** mode limits CPU threads used by the translator on Apple silicon. For normal-speed MP4 files with one supported AAC-LC audio track, **音频预读** means the app can listen a few seconds ahead. Text follows the player. Other formats and browser tabs use real-time audio. If you upgraded from an older release, run **app/Mac.command** once to add the optional audio component.
+
 ## Updates
 
 In a public release, close playback, run **app/Update.command** or **app/Update.cmd** and reload the extension when prompted. Offline copies use a [downloaded release](app/Install.md#updates). Only install code from a publisher you trust.

@@ -1,4 +1,5 @@
 """A single local translation backend. No model downloads or remote API."""
+import platform, sys
 import functools, json, os, re, time, urllib.request, urllib.error
 import subprocess, socket, threading
 from contextual import fixed, directive, polarity_problem, check_terms
@@ -67,6 +68,14 @@ class LocalTranslator:
 
         self._ready=True
 
+    def _runner_options(self):
+        # Use the same runner for the preheat and every actual turn. Leave
+        # GPU placement, context capacity, weights and decoding unchanged.
+        options={'num_ctx':1024}
+        if self.eco and sys.platform=='darwin' and platform.machine()=='arm64':
+            options['num_thread']=1
+        return options
+
     def preheat(self):
         """No audio/text, no keep-alive loop. One load at most per cold interval."""
         if (not self._ready or self._closed or time.monotonic()<self._next_heat
@@ -77,7 +86,7 @@ class LocalTranslator:
             try:
                 if self._closed:return
                 self.counts['preheat']+=1
-                body=dict(model=MODEL_NAME,stream=False,keep_alive='30s',options=dict(num_ctx=1024))
+                body=dict(model=MODEL_NAME,stream=False,keep_alive='30s',options=self._runner_options())
                 req=urllib.request.Request(self.url+'/api/generate',data=json.dumps(body).encode(),
                                            headers={'Content-Type':'application/json'})
                 with self.http.open(req,timeout=6) as response:
@@ -239,7 +248,7 @@ class LocalTranslator:
                     '请结合背景信息将以下文本翻译为简体中文。\n〖待翻译文本〗\n'+source)
         body={'model':MODEL_NAME,'raw':True,'stream':False,'keep_alive':'15s' if self.eco else '30s',
               'prompt':'<｜hy_begin▁of▁sentence｜><｜hy_User｜>'+prompt+'<｜hy_Assistant｜>',
-              'options':{'num_ctx':1024,'temperature':0,'repeat_penalty':1.05,
+              'options':{**self._runner_options(),'temperature':0,'repeat_penalty':1.05,
                          'stop':['<｜hy_place▁holder▁no▁2｜>','<｜hy_place▁holder▁no▁8｜>','<｜hy_User｜>'],
                          'num_predict':min(120,max(24,len(line)*2+8))}}
         req=urllib.request.Request(self.url+'/api/generate',data=json.dumps(body).encode(),

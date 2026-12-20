@@ -52,6 +52,20 @@ def quiet(fn,*args):
     with contextlib.redirect_stdout(io.StringIO()):
         return fn(*args)
 
+def prepare_audio():
+    """An optional wheel in the application environment. Never required for live captions."""
+    if WIN:return
+    probe=[str(kit.PYTHON),'-IB','-c','import av']
+    if subprocess.run(probe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:return
+    print('Optional local audio decoder / 正在准备本机视频预读组件 PyAV 18.1.0…',flush=True)
+    try:
+        subprocess.run([str(kit.PYTHON),'-I','-m','pip','--isolated','install','--quiet',
+            '--only-binary=:all:','--no-deps','--no-cache-dir','--disable-pip-version-check',
+            '--retries','1','--timeout','15','av==18.1.0'],check=True,timeout=100)
+        subprocess.run(probe,check=True,timeout=15)
+    except (OSError,subprocess.SubprocessError):
+        print('Real-time audio available / 预读组件暂未装好，仍可实时听译。',flush=True)
+
 def main():
     browsers=kit.WINDOWS if WIN else kit.MAC
     names={'115':'115 浏览器','chrome':'Chrome','edge':'Edge','chromium':'Chromium','edge-dev':'Edge Dev'}
@@ -85,6 +99,7 @@ def main():
     if not args.check:
         print('Preparing / 正在准备本机播放器和日语听译…',flush=True)
         kit.environment()
+        prepare_audio()
     quiet(kit.assets,not args.check)
     with local_server():
         print('Downloading translation model / 正在准备中文翻译，首次下载需要一点时间…',flush=True)

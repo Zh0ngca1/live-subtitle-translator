@@ -66,14 +66,18 @@ function connect(s){
     if(msg.type==='pong'){if(!msg.healthy)retry(s,port);return}
     if(msg.type==='error')return stop(s,msg.text,'host_error');
     if(msg.type==='warning')return notify(s,msg.text);
+    if(msg.type==='fallback'&&s.client&&msg.gen===s.gen){
+      s.fileEnabled=false;toPage(s,{type:'fallback',fileGen:s.fileGen}).catch(()=>{});return;
+    }
     if(msg.type==='ready'){
+      s.fileEnabled=!!s.localFile&&!!msg.localFile;s.fileGen=undefined;
       s.graceful=msg.graceful===true;s.version=msg.version||'';s.ranked=msg.ranked===true;s.connected=true;
       if(s.retries)post(s,{type:'event',reason:'host_recovered'});
       return ready(s);
     }
-    if(msg.type==='cue'&&msg.gen===s.gen)toPage(s,msg).catch(()=>{s.misses++});
+    if(msg.type==='cue'&&msg.gen===s.gen)toPage(s,s.client?{...msg,fileGen:s.fileGen}:msg).catch(()=>{s.misses++});
   });
-  post(s,{type:'init',audio:s.mode==='audio'});
+  post(s,{type:'init',audio:s.mode==='audio',localFile:!!s.client&&!!s.localFile});
 }
 function check(s){
   if(current!==s||!s.ready)return;
@@ -154,7 +158,7 @@ function ready(s) {
       if(frame.packet.gen===s.gen&&now-frame.when<=2600)post(s,frame.packet);
     }
   }
-  toPage(s,{type:'ready',mode:s.mode,version:s.version||'',ranked:s.ranked===true}).catch(()=>stop(s,'','pagehide'));
+  toPage(s,{type:'ready',mode:s.mode,localFile:!!s.fileEnabled,version:s.version||'',ranked:s.ranked===true}).catch(()=>stop(s,'','pagehide'));
 }
 async function toggle(tab){
   if(!tab?.id)return;
@@ -242,7 +246,7 @@ chrome.runtime.onConnect?.addListener(client=>{
   client.onMessage.addListener(async m=>{
     if(!live)return;
     if(m.type==='begin'&&!s){
-      s={client,tab:from.tab.id,sid:m.sid,gen:0,ready:false,mode:m.mode==='zh'?'zh':m.mode==='ja'?'ja':'audio',page:manualURL,
+      s={client,localFile:m.localFile===true,tab:from.tab.id,sid:m.sid,gen:0,ready:false,mode:m.mode==='zh'?'zh':m.mode==='ja'?'ja':'audio',page:manualURL,
         retries:0,lastRetry:0,misses:0,lastResume:0,fast:!!m.fast,eco:!!m.eco,captured:true};
       if(current)await stop(current,'','switch');
       await closing;
@@ -256,6 +260,14 @@ chrome.runtime.onConnect?.addListener(client=>{
       return;
     }
     if(!s||s!==current||s.sid!==m.sid)return;
+    if(m.type==='aac'){
+      if(s.fileEnabled&&s.mode==='audio'&&s.ready&&s.clock?.playing&&!s.clock.cached&&Number.isSafeInteger(m.fileGen)){
+        if(m.format){s.fileGen=m.fileGen;s.gen++;resetHost(s)}
+        if(m.fileGen===s.fileGen)post(s,{...m,gen:s.gen});
+      }
+      return;
+    }
+    if(m.type==='clock'&&m.reset)s.fileGen=undefined;
     if(m.type==='pcm'){
       if(s.mode==='audio'&&s.ready&&s.clock?.playing&&!s.clock.cached)
         post(s,{type:'pcm',gen:s.gen,pcm:m.pcm,audible:m.audible,at:m.at,rate:m.rate});
