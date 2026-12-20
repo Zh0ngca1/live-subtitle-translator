@@ -64,6 +64,7 @@ function connect(s){
     if(s!==current||s.port!==port)return;
     s.lastBeat=Date.now();
     if(msg.type==='pong'){if(!msg.healthy)retry(s,port);return}
+    if(msg.type==='handoff'){notify(s,'已切换到桌面字幕');return stop(s,'','handoff')}
     if(msg.type==='error')return stop(s,msg.text,'host_error');
     if(msg.type==='warning')return notify(s,msg.text);
     if(msg.type==='fallback'&&s.client&&msg.gen===s.gen){
@@ -80,7 +81,7 @@ function connect(s){
       toPage(s,s.client?{...msg,fileGen:s.fileGen}:{...msg,revision:s.revision}).catch(()=>{s.misses++});
     }
   });
-  post(s,{type:'init',audio:s.mode==='audio',localFile:!!s.client&&!!s.localFile});
+  post(s,{type:'init',resume:!!s.retries,audio:s.mode==='audio',localFile:!!s.client&&!!s.localFile});
 }
 function check(s){
   if(current!==s||!s.ready)return;

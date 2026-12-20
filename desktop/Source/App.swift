@@ -27,6 +27,38 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         savedID=source?.bundleID
         if savedID != nil { preferences.set(source?.label,forKey:"PreferredAudioName") }
     }
+    private var watcher:DispatchSourceFileSystemObject?
+    private var lastRequest=""
+    private var folder:URL {Bundle.main.bundleURL.deletingLastPathComponent()}
+    private var launcher:URL {folder.deletingLastPathComponent().appendingPathComponent("Mac.command")}
+    private var managed:Bool {FileManager.default.fileExists(atPath:launcher.path)}
+    private func watchMaintenance(){
+        guard managed else{return}
+        let fd=Darwin.open(folder.path,O_EVTONLY)
+        guard fd>=0 else{return}
+        let source=DispatchSource.makeFileSystemObjectSource(fileDescriptor:fd,eventMask:.write,queue:.main)
+        source.setEventHandler{[weak self] in
+            guard let self,
+                  let code=try? String(contentsOf:self.folder.appendingPathComponent(".maintenance"),encoding:.ascii),
+                  code.count==20,code.allSatisfy({$0.isHexDigit}),code != self.lastRequest else{return}
+            self.lastRequest=code
+            do{
+                try (code+(self.active ? " busy":"")).write(to:self.folder.appendingPathComponent(".ack"),atomically:true,encoding:.ascii)
+                if !self.active {self.quit()}
+            }catch{}
+        }
+        source.setCancelHandler{Darwin.close(fd)}
+        watcher=source;source.resume()
+    }
+    @objc func maintain(_ sender:NSMenuItem){
+        if active {overlay.notify("请先停止听译再维护");return}
+        let process=Process()
+        process.executableURL=URL(fileURLWithPath:"/bin/sh")
+        process.arguments=[launcher.path,sender.tag==1 ? "update":"repair"]
+        process.standardInput=FileHandle.nullDevice
+        process.standardOutput=FileHandle.nullDevice;process.standardError=FileHandle.nullDevice
+        do{try process.run()}catch{overlay.notify("请从安装目录打开 Mac.command")}
+    }
     private var waiting:Timer?
     private var waitingSince=0.0
     private var active:Bool {current != nil || waiting != nil}
@@ -46,6 +78,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification:Notification) {
+        overlay.prefs=preferences
+        watchMaintenance()
         menu.delegate=self
         sources.delegate=self
         if let button=bar.button {
@@ -135,6 +169,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if current?.source.wholeSystem==false || waiting != nil || (!active && savedID != nil) {
             item("切回全部系统声音",#selector(listenAll))
         }
+        if !overlay.history.isEmpty {item(overlay.reviewing ? "返回实时字幕" : "回看最近字幕",#selector(review))}
         item("只听某个应用").submenu=sources
         let rememberOption=item("记住这次选择",#selector(changeRemember))
         rememberOption.state=remember ? .on : .off
@@ -149,9 +184,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.addItem(.separator())
         item(overlay.top ? "移到屏幕下方" : "移到屏幕上方",#selector(flip),in:settings)
         item("移到当前屏幕",#selector(move),in:settings)
+        item("恢复默认位置",#selector(resetPos),in:settings)
+        item("鼠标穿透",#selector(pass),in:settings).state=preferences.bool(forKey:"ClickThrough") ? .on : .off
         let login=SMAppService.mainApp.status
         let setting=item(login == .requiresApproval ? "登录时启动 · 前往系统设置允许" : "登录时启动",#selector(changeLogin))
         setting.state=login == .enabled ? .on : .off
+        if managed {
+            item("一键更新",#selector(maintain(_:))).tag=1
+            item("检查并修复",#selector(maintain(_:))).tag=2
+        }
         item("使用说明",#selector(help))
         menu.addItem(.separator())
         item("退出随声字幕",#selector(quit)).keyEquivalent="q"
@@ -213,6 +254,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 } else {self.overlay.notify("已开启 · "+source.label)}
             case "cue": self.overlay.show(text)
             case "warning": self.overlay.notify(text)
+            case "handoff": self.stop();self.overlay.notify("已切换到网页字幕")
             case "error": self.stop();self.status("译 !",text);self.overlay.notify(text)
             default:break
             }
@@ -232,7 +274,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func sleep(_ note:Notification) {stop()}
     @objc func resize(_ sender:NSMenuItem) {overlay.fontSize=CGFloat(sender.tag);overlay.notify("字号已调整")}
-    @objc func flip() {overlay.top.toggle();overlay.notify("字幕位置已调整")}
+    @objc func review(){overlay.toggleReview()}
+    @objc func resetPos(){overlay.top=false;overlay.resetPosition();overlay.notify("已恢复字幕位置")}
+    @objc func pass(){preferences.set(!preferences.bool(forKey:"ClickThrough"),forKey:"ClickThrough");overlay.refresh()}
+    @objc func flip() {overlay.resetPosition();overlay.top.toggle();overlay.notify("字幕位置已调整")}
     @objc func move() {overlay.chooseScreen();overlay.notify("字幕已移到这里")}
     @objc func help() {
         NSWorkspace.shared.open(Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Guide.txt"))

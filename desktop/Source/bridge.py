@@ -29,16 +29,15 @@ if __name__=='__main__' and sys.argv[1:]==['--check-pipe']:
 
 from engine import Engine
 
-def browser_busy():
-    try:return time.time()-(HOST/'active-stats.json').stat().st_mtime < 24
-    except OSError:return False
+from service import SessionLease
 
 def write(**data):
     print(json.dumps(data,ensure_ascii=False,separators=(',',':')),flush=True)
 
 def run():
-    if browser_busy():
-        write(type='error',text='浏览器正在听译，请先关闭网页字幕')
+    lease=SessionLease()
+    if not lease.acquire(lambda:write(type='handoff',text='已切换到网页字幕')):
+        write(type='error',text='已有另一端在听译或正在维护，请稍后再试')
         return
     def send(m):
         if m['type']=='cue' and not m.get('partial') and m.get('gen')==engine.generation:
@@ -64,9 +63,6 @@ def run():
             if len(block)!=2048:break
             now=time.monotonic()
             if now>next_check:
-                if browser_busy():
-                    write(type='error',text='已切换到网页听译，桌面听译已停止')
-                    break
                 if not worker.is_alive() or engine.delivery and not engine.delivery.is_alive():
                     raise RuntimeError('worker stopped')
                 next_check=now+4
@@ -84,6 +80,7 @@ def run():
             worker.join(timeout=1.5)
         if engine.model and not worker.is_alive():engine.model.close()
         engine.translator.close()
+        lease.close()
 
 if __name__=='__main__':
     try:run()

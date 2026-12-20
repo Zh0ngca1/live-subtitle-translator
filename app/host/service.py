@@ -1,7 +1,7 @@
 """Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
 import os, pathlib, struct, sys, json, time, threading, statistics, collections
-VERSION='1.24.0'
-if sys.platform=='win32':
+VERSION='1.25.0'
+if sys.platform=='win32' and __name__=='__main__':
     import msvcrt
     for stream in (sys.stdin,sys.stdout):
         msvcrt.setmode(stream.fileno(),os.O_BINARY)
@@ -176,6 +176,75 @@ def latest_release(repo):
         return tag[1:]
     return ''
 
+# Cross-process ownership is held by the OS, including during model startup.
+# An explicit switch asks the incumbent to close its own capture source.
+class SessionLease:
+    def __init__(self,root=ROOT):
+        self.path=root/'.caption-session'
+        self.request=root/'.caption-request'
+        self.token=os.urandom(16).hex()
+        self.stop=threading.Event()
+        self.file=None
+    def _lock(self):
+        if self.path.is_symlink():raise RuntimeError('Invalid session file')
+        f=self.path.open('a+b')
+        try:
+            if os.name=='nt':
+                import msvcrt
+                f.seek(0);msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return False
+        self.file=f
+        return True
+    def _read(self):
+        try:
+            if not self.request.is_symlink() and self.request.stat().st_size==32:
+                return self.request.read_text(encoding='ascii')
+        except (OSError,UnicodeError):pass
+        return ''
+    def _write(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(dir=self.path.parent,prefix='.takeover-',delete=False) as f:
+            part=pathlib.Path(f.name)
+            f.write(self.token.encode('ascii'))
+        try:
+            for i in range(6):
+                try:part.replace(self.request);return
+                except PermissionError:
+                    if i==5:raise
+                    time.sleep(.02)
+        finally:part.unlink(missing_ok=True)
+    def acquire(self,callback=None,request=True,timeout=7):
+        if callback is None:return self._lock()
+        if not request:
+            if not self._lock():return False
+        self._write()
+        deadline=time.monotonic()+timeout
+        while self.file is None:
+            if self._read()!=self.token or time.monotonic()>=deadline:return False
+            if not self._lock():time.sleep(.08)
+        if self._read()!=self.token:self.close();return False
+        def watch():
+            while not self.stop.wait(.32):
+                newer=self._read()
+                if newer and newer!=self.token:
+                    try:callback()
+                    except (BrokenPipeError,OSError):pass
+                    break
+        threading.Thread(target=watch,daemon=True).start()
+        return True
+    def close(self):
+        self.stop.set()
+        if self.file:self.file.close();self.file=None
+    def __enter__(self):
+        if not self.acquire():raise RuntimeError('听译或维护正在进行，停止后重试')
+        return self
+    def __exit__(self,*args):self.close()
+
 def desktop_status():
     """Check only this installation. Do not enumerate running apps or start models."""
     import platform
@@ -195,28 +264,48 @@ def desktop_status():
         ok=sys.platform=='darwin' and platform.machine()=='arm64' and tuple(map(int,platform.mac_ver()[0].split('.')[:2]))>=(14,2)
     return 'available' if ok else 'unsupported'
 
-def desktop_install(login):
-    """Only the bundled setup entrypoint can be selected, with a boolean preference."""
+def manager():
     import hashlib,runpy
     home=ROOT.parent
-    level=desktop_status()
-    if level=='installed':return dict(type='desktop',state=level)
-    if level not in ('available','upgrade'):return dict(type='desktop',state=level)
     if (home/'.suisheng-update-lock').exists():raise ValueError('updating')
-    hashes=dict(row.split('  ',1)[::-1] for row in (home/'SHA256SUMS').read_text().splitlines())
-    for name in ('setup.py','install.py','host/service.py'):
+    sums=home/'SHA256SUMS'
+    if sums.is_symlink() or not sums.is_file():raise ValueError('Not installed from a release')
+    hashes=dict(row.split('  ',1)[::-1] for row in sums.read_text(encoding='utf8').splitlines())
+    for name in ('setup.py','install.py','update.py','host/service.py'):
         file=home/name
         if file.is_symlink() or hashlib.sha256(file.read_bytes()).hexdigest()!=hashes[name]:
             raise ValueError('Installation mismatch')
     options=runpy.run_path(str(home/'setup.py'),run_name='caption_setup')
     options['kit'].verify_files()
     if options['kit'].manifest()!=VERSION:raise ValueError('Version mismatch')
-    guard=home/'.desktop-installing'
-    guard.mkdir()
+    return options
+
+def maintenance(action):
+    if action not in ('repair','update'):return dict(type='maintenance',ok=False)
     try:
-        options['desktop_build'](VERSION)
-        options['desktop_start'](login)
-    finally:guard.rmdir()
+        options=manager()
+        import contextlib,io
+        # Only framed JSON can be sent on a native messaging stdout pipe.
+        with contextlib.redirect_stdout(io.StringIO()):
+            text=options['manage'](action,native=True)
+        version=options['kit'].manifest()
+        return dict(type='maintenance',ok=True,text=text,version=version)
+    except Exception as e:
+        text=options['friendly'](e) if 'options' in locals() else '请从原安装目录打开安装程序。'
+        return dict(type='maintenance',ok=False,text=text)
+
+def desktop_install(login):
+    """Only the bundled setup entrypoint can be selected, with a boolean preference."""
+    level=desktop_status()
+    if level=='installed':return dict(type='desktop',state=level)
+    if level not in ('available','upgrade'):return dict(type='desktop',state=level)
+    options=manager()
+    with SessionLease():
+        was_running=options['idle_desktop']()
+        try:options['desktop_build'](VERSION)
+        finally:
+            if was_running:options['desktop_start'](False)
+        if not was_running:options['desktop_start'](login)
     return dict(type='desktop',state='ready')
 
 def run():
@@ -225,6 +314,9 @@ def run():
     hello=recv(bridge_start=sys.platform=='win32')
     if not hello or hello.get('type')!='init':return
     if hello.get('check'):
+        if 'maintain' in hello:
+            send(maintenance(hello['maintain']))
+            return
         if hello.get('desktop')=='install':
             try:result=desktop_install(hello.get('login') is True)
             except Exception as exc:
@@ -232,13 +324,23 @@ def run():
             send(result)
             return
         channel=release_channel()
-        msg=dict(type='connected',version=VERSION,channel=channel,desktop=desktop_status())
+        managed=(ROOT.parent/'setup.py').is_file() and (ROOT.parent/'SHA256SUMS').is_file()
+        msg=dict(type='connected',version=VERSION,channel=channel,desktop=desktop_status(),managed=managed)
+        if managed:
+            try:
+                assets=json.loads((ROOT.parent/'assets.json').read_bytes())
+                msg['repairNeeded']=any((ROOT/d['file']).stat().st_size!=d['bytes'] for d in assets)
+            except (OSError,ValueError,KeyError):msg['repairNeeded']=True
         if channel and hello.get('release') is True:
             try:msg['available']=latest_release(channel)
             except Exception:msg['available']=''
         send(msg)
         return
     engine=worker=warm=None
+    lease=SessionLease()
+    if not hello.get('test') and not lease.acquire(lambda:send(dict(type='handoff')),request=not hello.get('resume')):
+        send(dict(type='error',text='已有另一端在听译或正在维护，请稍后再试'))
+        return
     report=ROOT/'active-stats.json'
     session_id=os.urandom(8).hex()
     count=0
@@ -376,6 +478,8 @@ def run():
                 if json.loads(report.read_text()).get('session')==session_id:
                     report.unlink(missing_ok=True)
             except (OSError,ValueError,AttributeError):pass
+
+        lease.close()
 
 if __name__=='__main__':
     try:run()

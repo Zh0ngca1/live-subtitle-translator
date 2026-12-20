@@ -47,6 +47,8 @@ class LocalTranslator:
             if os.name=='nt':
                 candidates=tuple(os.path.join(os.environ[key],'Programs','Ollama','ollama.exe')
                                  for key in ('LOCALAPPDATA',) if key in os.environ)
+            embedded=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'.tools','ollama','ollama.exe' if os.name=='nt' else 'ollama')
+            candidates+=(embedded,)
             exe=next((p for p in candidates if os.path.isabs(p) and os.path.isfile(p) and os.access(p,os.X_OK)),None)
             if not exe:raise FileNotFoundError('Ollama')
             self.proc=subprocess.Popen([exe,'serve'],

@@ -52,13 +52,15 @@ def fetch(url,out,limit):
                     '--max-filesize',str(limit),'--output',str(out),url],check=True)
     ensure(out.stat().st_size<=limit,'Download too large')
 
-def assets(download=False):
+def assets(download=False,repair=False):
     for item in read(ROOT/'assets.json'):
         dest=HOST/item['file']
         ensure(dest.resolve().is_relative_to(HOST),'Invalid path')
+        ensure(not dest.is_symlink(),'Refusing linked model')
         if dest.exists():
-            ensure(sha(dest)==item['sha256'],'Existing model mismatch: '+str(dest))
-            continue
+            ensure(dest.is_file(),'Check the model path')
+            if dest.stat().st_size==item['bytes'] and sha(dest)==item['sha256']:continue
+            ensure(download and repair,'Existing model mismatch: '+str(dest))
         ensure(download,'Missing model: '+dest.name)
         print('Downloading',dest.name,flush=True)
         dest.parent.mkdir(parents=True,exist_ok=True)
@@ -153,32 +155,38 @@ def model(pull=False):
         app=shutil.which('ollama')
         if not app and not WIN:app='/Applications/Ollama.app/Contents/Resources/ollama'
         ensure(app and Path(app).is_file(),'Install Ollama and reopen the terminal')
-        subprocess.run([app,'pull',MODEL],env=dict(os.environ,OLLAMA_HOST='127.0.0.1:11434'),check=True)
+        subprocess.run([app,'pull',MODEL],env=dict(os.environ,OLLAMA_HOST='127.0.0.1:11434'),check=True,stdout=subprocess.DEVNULL)
         entry=lookup()
     ensure(entry,'Missing Ollama model: '+MODEL)
     return compare_translation(entry,not pull)
 
 def environment():
-    if not PYTHON.is_file():
-        subprocess.run([sys.executable,'-I','-m','venv',str(ROOT/'.venv')],check=True)
+    ensure(not (ROOT/'.venv').is_symlink(),'Check private environment directory')
+    ready=False
+    if PYTHON.is_file():
+        try:ready=subprocess.run([str(PYTHON),'-IB','-c','import pip,sys; assert sys.version_info[:2]==(3,11)'],capture_output=True,timeout=15).returncode==0
+        except (OSError,subprocess.TimeoutExpired):pass
+    if not ready:
+        subprocess.run([sys.executable,'-I','-m','venv',str(ROOT/'.venv')],check=True,stdout=subprocess.DEVNULL)
     else:
         verify='''import sys,importlib.metadata as md
 try:
     for line in open(sys.argv[1],encoding="utf8"):
         k,v=line.strip().split("==")
         if md.version(k)!=v:sys.exit(1)
+    import numpy,kaldi_native_fbank,onnxruntime
 except md.PackageNotFoundError:sys.exit(1)'''
-        if subprocess.run([str(PYTHON),'-IB','-c',verify,str(ROOT/'requirements.txt')]).returncode==0:
+        if subprocess.run([str(PYTHON),'-IB','-c',verify,str(ROOT/'requirements.txt')],capture_output=True).returncode==0:
             return
-    subprocess.run([str(PYTHON),'-I','-m','pip','--isolated','install','--quiet','--only-binary=:all:',
-                   '--no-cache-dir','--disable-pip-version-check','-r',str(ROOT/'requirements.txt')],check=True)
+    subprocess.run([str(PYTHON),'-I','-m','pip','--isolated','install','--quiet','--force-reinstall','--only-binary=:all:',
+                   '--no-cache-dir','--disable-pip-version-check','-r',str(ROOT/'requirements.txt')],check=True,stdout=subprocess.DEVNULL)
 
-def launcher():
-    if WIN:
+def launcher(rebuild=True):
+    if WIN and (rebuild or not EXE.is_file()):
         csc=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
         ensure(csc.exists(),'Missing Windows .NET Framework 4 compiler')
-        subprocess.run([str(csc),'/nologo','/target:exe','/platform:x64','/out:'+str(EXE),str(ROOT/'Bridge.cs')],check=True)
-    else:
+        subprocess.run([str(csc),'/nologo','/target:exe','/platform:x64','/out:'+str(EXE),str(ROOT/'Bridge.cs')],check=True,capture_output=True)
+    elif not WIN:
         EXE.write_text('#!/bin/sh\nexec '+shlex.quote(str(PYTHON))+' -I -B -u -X utf8 '+
                        shlex.quote(str(HOST/'service.py'))+' "$@"\n',encoding='utf-8')
         EXE.chmod(0o700)
@@ -200,7 +208,7 @@ def registration(browser,action):
                     n,v,_=winreg.QueryInfoKey(key)
                     ensure((n,v)==(0,1),'Registry key is shared')
         except FileNotFoundError:
-            ensure(action!='check','Host not registered')
+            ensure(action not in ('check','locate'),'Host not registered')
             if action=='install':
                 with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,path,0,winreg.KEY_WRITE|flags) as key:
                     winreg.SetValueEx(key,'',0,winreg.REG_SZ,str(CFG))
@@ -213,7 +221,7 @@ def registration(browser,action):
             ensure(read(reg).get('path')==str(EXE),'Another installation is already registered: '+str(reg))
             if action=='remove':reg.unlink()
             elif action=='check':ensure(read(reg)==read(CFG),'Registration differs')
-        elif action=='check':raise RuntimeError('Host not registered')
+        elif action in ('check','locate'):raise RuntimeError('Host not registered')
         if action=='install':
             reg.parent.mkdir(parents=True,exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=reg.parent,delete=False) as f:
@@ -237,7 +245,7 @@ e.load()
 if not e.seg.japanese or not e.counters.get('sound_ready') or simplified('簡體')!='简体':raise RuntimeError('K2 or simplified Chinese failed')
 model('gtcrn_simple.onnx')
 e.model.close()"""
-    subprocess.run([str(PYTHON),'-I','-B','-X','utf8','-c',src,str(HOST),str(ROOT/'requirements.txt')],check=True,timeout=120)
+    subprocess.run([str(PYTHON),'-I','-B','-X','utf8','-c',src,str(HOST),str(ROOT/'requirements.txt')],check=True,timeout=120,stdout=subprocess.DEVNULL)
     if not browser:return
     def message(m):
         b=json.dumps(m).encode()

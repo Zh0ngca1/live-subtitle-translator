@@ -14,8 +14,8 @@
 <header><div class="wrap top"><div class="brand"><img src="icon48.png" alt="" width="35" height="35">随声字幕 <span>日语 → 简体中文</span></div><div class="buttons"><div id="version" role="status">使用手册</div><button id="retry" hidden>重新连接</button></div></div></header>
 <main class="wrap">
 <aside id="releaseBox" aria-label="有新版本" hidden>
-<div><strong id="releaseName"></strong><div>看完再更新即可。关闭听译，运行 app 里的 Update.command 或 Update.cmd，然后重新加载扩展。</div></div>
-<div class="buttons"><a class="btn" id="releaseLink" target="_blank" rel="noreferrer noopener">查看新版本 ↗</a><button id="ignoreRelease">忽略此版</button></div>
+<div><strong id="releaseName"></strong><div>停止听译后点「一键更新」。保留模型和偏好，成功后重新加载插件。</div></div>
+<div class="buttons"><button id="installUpdate" class="primary" hidden>一键更新</button><a class="btn" id="releaseLink" target="_blank" rel="noreferrer noopener">查看新版本 ↗</a><button id="ignoreRelease">忽略此版</button></div>
 </aside>
 <div id="static" hidden>你正在查看独立手册。在装有扩展的浏览器里按 <b>Option / Alt + Shift + L</b>，或右键扩展图标选择「选项」，即可打开带播放器的版本。</div>
 <div class="hero">
@@ -35,6 +35,10 @@
 <p class="hint">以后按 <strong id="localkey">⌥ ⇧ L</strong> 回到此页。也可以右键扩展图标，选择「选项」。</p>
 </section>
 </div>
+<section id="maintenance" hidden>
+ <div><strong>安装与维护</strong><div id="maintenanceStatus" role="status">听译遇到问题时，自动检查运行环境、模型和连接。</div></div>
+ <button id="repair">检查并修复</button>
+</section>
 <section id="desktopCard" hidden>
  <div><strong>桌面悬浮字幕</strong><div id="deskHint">用喜欢的播放器听音声、看直播，直接看中文。</div></div>
  <button id="deskAbout">了解并安装</button>
@@ -62,7 +66,7 @@
 <button id="swapLang" hidden>切换字幕语言</button>
 <button id="useAudio" hidden>改用听译</button>
 <button id="swap">换视频</button><button id="clear">关闭文件</button></div></div>
-<p class="hint" id="playerHint">鼠标移到画面右上角，点「回看」就能找回刚才那句。点「全屏」可保留字幕。</p>
+<p class="hint" id="playerHint">拖动字幕可移动位置，点字幕回看。鼠标移到画面右上角，点「回看」就能找回刚才那句。点「全屏」可保留字幕。</p>
 </section>
 <section id="guide">
 <div id="releaseOptions" class="buttons" hidden>

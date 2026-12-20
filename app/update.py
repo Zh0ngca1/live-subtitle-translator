@@ -85,7 +85,12 @@ class Redirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 def fetch(url,limit):
     req=urllib.request.Request(url,headers={'User-Agent':'LiveSubtitleTranslator-Update'})
-    with urllib.request.build_opener(Redirect()).open(req,timeout=20) as r:data=r.read(limit+1)
+    import ssl
+    ctx=ssl.create_default_context()
+    if sys.platform=='darwin' and Path('/etc/ssl/cert.pem').is_file():
+        ctx.load_verify_locations('/etc/ssl/cert.pem')
+    opener=urllib.request.build_opener(Redirect(),urllib.request.HTTPSHandler(context=ctx))
+    with opener.open(req,timeout=25) as r:data=r.read(limit+1)
     require(len(data)<=limit,'下载内容超出预期')
     return data
 def online(old):

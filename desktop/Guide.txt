@@ -8,13 +8,16 @@ Mac 在菜单栏，Windows 在任务栏右下角（也可点 ∧ 查看）。日
 • 想只听一个播放器，先播放，再选「只听某个应用」。浏览器同一个应用内的不同标签页可能一起被听到。
 • 「记住这次选择」默认勾选。下次会找回上次选择的应用。应用开着但静音时，会等它播放。应用已退出且下次开启时找不到，就恢复听全部系统声音，并短暂提示。
 • 取消勾选会立即清除记忆，不打断本次听译。下次左键默认听全部系统声音。想马上切换可以点「切回全部系统声音」。
-• 右键可以调整字号和上下位置。Mac 在「字幕外观」里还可移到鼠标所在的屏幕。字幕不会拦截点击。
+• 右键可以调整字号和上下位置。Mac 在「字幕外观」里还可移到鼠标所在的屏幕。启用「鼠标穿透」后可直接点击字幕后面的窗口。
+• 拖动字幕即可调整位置。点一下回看最近 80 句，滚动查看，再点一下返回实时字幕。回看不会暂停播放器。开启鼠标穿透时可从右键菜单回看。
 • 首次安装可选「登录时启动」，默认关闭。开启后登录时只显示「译」，不自动听译。点「退出随声字幕」会关闭程序，重新打开时仍然待机。
+
+正式版停止听译后，右键点「译」可选「一键更新」或「检查并修复」。
 
 其他说明
 • 没看到「译」时，打开本目录的「随声字幕.app」或 Windows 的 Captions.exe。请将它留在这里，应用会使用同一项目内的本机服务和模型。
 • 若 macOS 询问权限，请允许「系统音频录制」。误拒绝时可到系统设置的「隐私与安全性」检查屏幕与系统音频录制权限，退出再打开应用。
-• 桌面版与 115 网页字幕二选一。桌面版听已播放的声音，不会提前读取视频。看 115 视频需要回看或预读时，建议继续使用网页扩展。
+• 从浏览器切换到桌面或反向切换时，原来的听译会自动停止。桌面版听已播放的声音，不会提前读取视频。看 115 视频需要跳转到某一句或预读时，建议继续使用网页扩展。
 • 电脑睡眠、开启听译后约 45 秒未收到声音、听译过程中连续约 5 分钟无声时会停止。本机不保存录音和字幕。音源偏好只记应用标识和显示名，不记录播放文件和页面。
 
 Windows 预览版
@@ -22,4 +25,4 @@ Windows 预览版
 • 切换输出设备后，重新点击「译」即可。请先关闭登录时启动，再移除程序。
 
 Quick start
-Click 译 in the Mac menu bar or Windows notification area to start or stop captions. Right-click for one app, text size and launch at login. Launch at login is optional and off by default. Signing in only shows the icon. The default source includes other apps and notifications. With 记住这次选择 checked, the next session uses the same app when available. If the app is missing, a notice names it and the source returns to system audio. Turn the option off to forget the app. Avoid running browser and desktop captions together.
+Click 译 in the Mac menu bar or Windows notification area to start or stop captions. Right-click for one app, text size and launch at login. Launch at login is optional and off by default. Signing in only shows the icon. The default source includes other apps and notifications. With 记住这次选择 checked, the next session uses the same app when available. If the app is missing, a notice names it and the source returns to system audio. Turn the option off to forget the app. Drag captions to move them. Click to review up to 80 recent lines, scroll to read and click again to return to live captions. Starting one client stops the other.

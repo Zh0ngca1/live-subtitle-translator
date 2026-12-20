@@ -95,7 +95,7 @@ function setup(sid){
     return txt+' · 近 '+n+' 条上屏中位 '+med.toFixed(2)+' 秒'+(n>=10?' · P90 '+a[Math.ceil(.9*n)-1].toFixed(2)+' 秒':'');
   }
   let hostVersion="",eco=true,fast=false,heartbeat=0,missed=0,videoPort=new AbortController(),mending=0;
-  let prefs={scale:1,y:13}, lastTick=0, painted=0, cached=false;
+  let prefs={scale:1,y:13,x:50}, lastTick=0, painted=0, cached=false;
   let noticeTimer,blurTimer,monitor,latest=0, broken=0, lastTime=0, lastRead=clock(), idleAt=0, reviewOpen=false, resumeReview=false;
   const port=new AbortController(), signal=port.signal;
   const host=document.createElement('div');
@@ -110,7 +110,7 @@ function setup(sid){
     .cap span{padding:.11em .42em;background:rgba(8,12,16,.78);border-radius:.21em;-webkit-box-decoration-break:clone;box-decoration-break:clone;}
     .cap span:empty,[hidden]{display:none!important}
     .cap{display:flex;flex-direction:column;align-items:center;gap:.16em;max-height:95%;line-height:1.34}
-    .cap span{display:block;max-width:100%;white-space:pre-line}
+    .cap span{display:block;max-width:100%;white-space:pre-line;pointer-events:auto;touch-action:none;cursor:grab}.cap.moving span{cursor:grabbing}
     .cap span:first-child:not(:last-child){background:rgba(8,12,16,.83)}
     .review{position:absolute;bottom:8%;right:3%;width:min(460px,94%);max-height:74%;display:flex;flex-direction:column;text-align:left;pointer-events:auto;background:#0c191cf5;border:1px solid #ffffff35;border-radius:14px;overflow:hidden;box-shadow:0 8px 28px #0005}
     .review header{display:flex;align-items:center;justify-content:space-between;padding:9px 13px;border-bottom:1px solid #ffffff20;gap:6px}
@@ -147,6 +147,7 @@ function setup(sid){
       <button type="button" data-btn="down" aria-label="下移字幕" title="下移字幕">↓</button>
       <button type="button" data-btn="review" title="暂停并查看最近字幕" aria-expanded="false">回看</button>
       <button type="button" data-btn="info" aria-controls="status-message" aria-expanded="false" aria-label="查看字幕状态" title="字幕状态 · 再点收起">ⓘ</button>
+      <button type="button" data-btn="resetPos" title="恢复字幕位置" aria-label="恢复字幕位置">◎</button>
       <button type="button" data-btn="help" aria-label="打开使用手册" title="本机视频和使用手册">?</button>
       <button type="button" data-btn="exit" aria-label="关闭随声字幕" title="关闭字幕">×</button>
     </div>
@@ -194,6 +195,40 @@ function setup(sid){
     bar.classList.add('show');clearTimeout(blurTimer);
     blurTimer=setTimeout(()=>bar.classList.remove('show'),2600);
   }
+  let drag=null;
+  function anchor(){
+    const dx=(prefs.x-50)*area.clientWidth/100;
+    const limit=Math.max(0,(area.clientWidth-Math.max(line.offsetWidth,bottom.offsetWidth))/2-4);
+    const pos=Math.max(-limit,Math.min(limit,dx));
+    cap.style.left='calc(4% + '+pos+'px)';
+  }
+  cap.title='拖动字幕调整位置 · 点一下回看';
+  cap.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!e.isPrimary||drag||reviewOpen)return;
+    e.stopPropagation();e.preventDefault();
+    const a=area.getBoundingClientRect(),r=cap.getBoundingClientRect();
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left+r.width/2-a.left,bottom:a.bottom-r.bottom,original:{...prefs},moved:false};
+    cap.setPointerCapture(e.pointerId);
+  },{signal});
+  cap.addEventListener('pointermove',e=>{
+    if(!drag||e.pointerId!==drag.id)return;
+    e.stopPropagation();
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<5)return;
+    drag.moved=true;cap.classList.add('moving');
+    prefs.x=Math.max(1,Math.min(99,(drag.left+dx)*100/Math.max(area.clientWidth,1)));
+    prefs.y=Math.max(1,Math.min(94,(drag.bottom-dy)*100/Math.max(area.clientHeight,1)));
+    layout();anchor();
+  },{signal});
+  for(const kind of ['pointerup','pointercancel','lostpointercapture'])cap.addEventListener(kind,e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    e.stopPropagation();
+    const d=drag;drag=null;cap.classList.remove('moving');
+    if(kind!=='pointerup'){prefs=d.original;layout();anchor();return}
+    if(d.moved)chrome.storage.local.set({style:prefs}).catch(()=>{});
+    else review();
+  },{signal});
+  cap.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()},{signal});
   function layout(){
     const full=document.fullscreenElement;
     const target=full&&full.tagName!=='VIDEO'?full:document.documentElement;
@@ -211,9 +246,11 @@ function setup(sid){
     const offset=local&&video?.paused?Math.max(h*prefs.y/100,Math.min(h*.32,68)):h*prefs.y/100;
     const room=h*.96-offset;
     if(font!==baseFont||room!==available||cap.dataset.width!==String(w)){
+      if(!cap.style.fontSize)cap.style.fontSize=font+'px';
       baseFont=font;available=room;cap.dataset.width=String(w);fit();
     }
     cap.style.bottom=offset+'px';
+    if(prefs.x!==50||cap.style.left)anchor();
     if(local)bar.style.top=Math.max(48,h*.1)+'px';
   }
   function fit(){
@@ -232,6 +269,7 @@ function setup(sid){
       }
       const dy=Math.min(parseFloat(cap.style.bottom)-4,cap.scrollHeight-available);
       if(dy>0)cap.style.transform='translateY('+dy+'px)';
+      anchor();
     });
   }
   function close(error){
@@ -579,7 +617,8 @@ function setup(sid){
       const state=mode==='zh'?'无需听译':hostVersion?'服务 '+hostVersion:ready?'服务版本未知':'正在连接';
       message(source+' · 扩展 '+extVersion+' · '+state+(mismatch?' · 版本不一致，请重新加载扩展':'')+' · 已显示 '+painted+' 条'+speedInfo(),2000,true);return;
     }
-    if(action==='up'||action==='down')prefs.y=Math.min(74,Math.max(3,prefs.y+(action==='up'?4:-4)));
+    if(action==='resetPos'){prefs.x=50;prefs.y=13}
+    else if(action==='up'||action==='down')prefs.y=Math.min(94,Math.max(3,prefs.y+(action==='up'?4:-4)));
     else prefs.scale=Math.max(.65,Math.min(2,prefs.scale+(action==='big'?.1:-.1)));
     layout();chrome.storage.local.set({style:prefs}).catch(()=>{});
   },{signal});

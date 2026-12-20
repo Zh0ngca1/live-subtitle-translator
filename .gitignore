@@ -4,6 +4,7 @@
 !/.gitattributes
 !/.github/workflows/release.yml
 !/README.md
+!/CHANGELOG.md
 !/AGENTS.md
 !/Start.html
 !/README.zh-CN.md

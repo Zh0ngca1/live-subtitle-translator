@@ -83,7 +83,7 @@ html[lang=en] #player{align-self:center}
 <main>
 <section class="hero">
 <div>
-<div class="mini">Japanese audio → Chinese subtitles　·　随声字幕　/　1.24.0</div>
+<div class="mini">Japanese audio → Chinese subtitles　·　随声字幕　/　1.25.0</div>
 <h1>看日语视频，<br>跟上每句对白。</h1>
 <p>用网页插件看视频，点「回看」就能重听。用桌面悬浮字幕听日语音声、看直播，点一下「译」就能看中文。</p>
 <div class="buttons"><button id="try" class="primary">▶　试听示例 · 18 秒</button><a href="#install" data-open="install" class="btn">安装实时字幕</a></div>
@@ -152,17 +152,17 @@ html[lang=en] #player{align-self:center}
 <section class="faq" id="tips">
 <details id="install"><summary>怎么开启实时听译？</summary>
 <ol>
-<li>把解压后的文件夹放在固定位置。准备 64 位 Python 3.11 和 Ollama，首次下载需要联网，建议留 4 GB 空间。</li>
-<li><strong id="entry">打开 app 里的 Mac.command 或 Windows.cmd</strong>。按 1 装网页插件，按 2 装桌面字幕，按 3 两个都装。两者共用模型。</li>
-<li>装桌面版时会问是否登录时启动，直接回车默认关闭。装好后点「译」开始或停止，右键选应用。默认听系统播放的所有声音，可能包括通知。</li>
+<li>把解压后的文件夹放在固定位置。首次安装会联网补齐缺少的组件。Mac 建议预留 4 GB，Windows 预留 8 GB。</li>
+<li><strong id="entry">打开 app 里的 Mac.command 或 Windows.cmd</strong>。选「网页」「桌面」或「都装」，点「安装」。两者共用模型。</li>
+<li>桌面版可勾选「登录时启动」，默认关闭。装好后点「译」开始或停止，右键选应用。默认听系统播放的所有声音，可能包括通知。</li>
 <li>只装桌面版到这里就完成了。装网页插件时，按提示选择浏览器。在扩展管理里开启开发者模式，点「加载已解压的扩展程序」，选 app 里的 extension 文件夹，固定随声图标。</li>
 </ol>
-<p>Apple 芯片 Mac 的网页插件需 macOS 14 起，桌面版需 14.2 起和 Apple 命令行工具。Windows x64 版尚待实机验证。详细步骤见 app 里的 Install.md。</p>
+<p>Apple 芯片 Mac 的网页插件需 macOS 14 起，桌面版需 14.2 起和 Apple 命令行工具。Windows x64 预览版需 Windows 10 22H2 或更高版本。详细步骤见 app 里的 Install.md。</p>
 <p>如果想让智能助手帮忙，把解压后的文件夹和这段话交给它。</p>
 <blockquote id="prompt">我想用随声字幕。请按 AGENTS.md 检查电脑配置，确认我要装网页插件、桌面字幕还是两者都装。默认不设登录启动。帮我准备共用模型，装好后告诉我怎么用。</blockquote>
 </details>
 <details><summary>以后怎么更新？</summary>
-<p>从 1.23.0 升级时，先停止听译，右键网页插件 → 选项 → 检查更新。公开版在原来的 app 文件夹里运行 Update.command 或 Update.cmd。已装桌面版时先退出「译」。离线包请按 Install.md 从新版压缩包更新。装了网页插件就重新加载，装了桌面版就重新打开安装程序选 2。网页插件更新后可能会介绍一次桌面版。选「暂不安装」后仍可右键插件打开「选项」，点「了解并安装」。</p></details>
+<p>停止听译，在插件选项或右键「译」的菜单里点「一键更新」。连接有问题可点「检查并修复」。从 1.24.0 升级时请先退出「译」，在原 app 文件夹运行 Update.command 或 Update.cmd，确认后重新加载插件。装过桌面版的用户再打开一次原安装入口。离线升级见 Install.md。</p></details>
 <details><summary>听译能跟上吗？</summary>
 <p>理想状态是说完一句，大约一秒就能看到中文，前一句还没读完，下一句先排在下方。默认「低耗」会等停顿再出字。鼠标移到视频右上角，点「回看」可以暂停，选一句就能跳回去。</p>
 <p>页面上的 18 秒示例用预先生成的听译结果，三句的主要意思都能传达，最后一句省略了「听说」。装好后，打开扩展选项，点「听听效果」可用自己的电脑实时听译。</p>
@@ -195,11 +195,11 @@ if(en){
  many('summary',['Set up live captions','How do I update?','What should I expect?']);
  set('#prompt','Please follow AGENTS.md. Check my hardware and confirm whether I want web, desktop or both. Leave launch at login off unless requested. Set up the shared models and show me how to start.');
  const steps=document.querySelectorAll('#install li');
- steps[0].textContent='Keep the extracted folder in place. Install 64-bit Python 3.11 and Ollama. Allow 4 GB free and internet access for the first download.';
- $('entry').nextSibling.textContent='. Choose 1 for Web, 2 for Desktop or 3 for both. They share the same models.';
- steps[2].textContent='Desktop offers launch at login. Press Enter to leave it off. Click 译 to start or stop. It hears all playback including notifications by default. Right-click to choose one app.';
+ steps[0].textContent='Keep the extracted folder in place. Setup downloads missing components. Allow 4 GB on Mac or 8 GB on Windows.';
+ $('entry').nextSibling.textContent='. Choose Web, Desktop or Both and click Install. Both clients share the models.';
+ steps[2].textContent='Desktop offers launch at login. It is off by default. Click 译 to start or stop. It hears all playback including notifications by default. Right-click to choose one app.';
  steps[3].textContent='Desktop only? You’re done. For Web, choose a browser, enable Developer mode in its extensions manager, choose Load unpacked and select app/extension. Pin the icon.';
- many('.faq p',['Web requires macOS 14+ on Apple silicon. Desktop requires 14.2+ and Apple Command Line Tools. Windows x64 is a preview. See app/Install.md for details.','For help from a local assistant, share this folder and the request below.','On 1.23.0, stop listening and open extension Options → 检查更新. Quit the desktop app if present. Run Update.command or Update.cmd in the original app folder for a public release. For offline copies see Install.md. Reload the extension if installed. For an existing desktop app, run setup again and pick 2. You can skip the desktop offer and add it later from extension Options.', 'The default 低耗 mode waits for a pause and keeps two turns visible when needed. Open 回看 to pause and jump back to a line.','The preview uses precomputed captions. The final line loses the nuance of “I heard”. Open extension Options for a live run on this computer.','Soft or overlapping speech may be missed. Select 回看 → 保存 SRT to save the captured lines and reuse them with the same video.']);
+ many('.faq p',['Web requires macOS 14+ on Apple silicon. Desktop requires 14.2+ and Apple Command Line Tools. Windows x64 is a preview. See app/Install.md for details.','For help from a local assistant, share this folder and the request below.','Stop captions. Use 一键更新 in extension Options or the tray menu. From 1.24.0, quit 译, run the original Update.command or Update.cmd, confirm, reload the extension and reopen the installer once if Desktop was installed. See Install.md for offline updates.', 'The default 低耗 mode waits for a pause and keeps two turns visible when needed. Open 回看 to pause and jump back to a line.','The preview uses precomputed captions. The final line loses the nuance of “I heard”. Open extension Options for a live run on this computer.','Soft or overlapping speech may be missed. Select 回看 → 保存 SRT to save the captured lines and reuse them with the same video.']);
  set('footer span:last-child','Local playback · No account');
 }
 const platform=navigator.userAgentData?.platform||navigator.platform||'';

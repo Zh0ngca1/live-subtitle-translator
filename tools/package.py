@@ -37,7 +37,7 @@ def collect(repo=''):
         if name.endswith('.npz'):u.require(name=='host/detector.npz' and u.sha(b)=='77aa73592b340277bdbb9d65967a6a81a7a29025582d44c70869bd487915d70b','Detector verification failed')
         data[name]=b
     data[u.CHANNEL]=json.dumps(dict(repository=repo),sort_keys=True).encode()
-    guide=data.pop('Install.md')
+    guide=data.pop('Install.md')+b'\n\n'+(ROOT/'CHANGELOG.md').read_bytes()
     data[u.CHECK]=''.join(u.sha(b)+'  '+n+'\n' for n,b in sorted(data.items())).encode()
     ver=u.validate(data)
     page=(ROOT/'Start.html').read_text(encoding='utf-8')

@@ -335,6 +335,37 @@ $('deskInstall').onclick=async e=>{
     $('deskInstall').disabled=$('deskLater').disabled=$('deskLogin').disabled=false;
   }
 };
+let maintaining=false;
+async function maintain(e,action){
+  if(!e.isTrusted||maintaining||deskBusy)return;
+  const status=$('maintenanceStatus');
+  if(active||selected){status.textContent='请先关闭本机播放器。';return}
+  maintaining=true;
+  $('maintenance').classList.add('busy');
+  for(const k of ['repair','installUpdate','deskAbout','demo','choose'])$(k).disabled=true;
+  status.textContent=action==='update'?'正在校验新版，保留已有模型。请勿关页…':'正在检查并修复，请保留此页。只下载缺失或损坏的组件…';
+  $('maintenance').scrollIntoView({block:'nearest'});
+  try{
+    const m=await chrome.runtime.sendNativeMessage('local.suisheng.captions',{type:'init',check:true,maintain:action});
+    if(m?.type!=='maintenance')throw Error();
+    status.textContent=m.text||'请重试';
+    if(m.ok&&m.version!==ext){
+      const disk=await (await fetch(chrome.runtime.getURL('manifest.json'),{cache:'no-store'})).json();
+      if(disk.version===m.version&&!active&&!selected){
+        status.textContent='已更新到 '+m.version+'，正在重新加载…';
+        setTimeout(()=>chrome.runtime.reload(),800);return;
+      }
+    }
+    if(m.ok)await check();
+  }catch{status.textContent='请从原 app 目录打开 '+(deskMac?'Mac.command':'Windows.cmd')+'，点「检查并修复」。'}
+  finally{
+    maintaining=false;
+    $('maintenance').classList.remove('busy');
+    for(const k of ['repair','installUpdate','deskAbout','demo','choose'])$(k).disabled=false;
+  }
+}
+$('repair').onclick=e=>maintain(e,'repair');
+$('installUpdate').onclick=e=>maintain(e,'update');
 async function check(){
   const box=$('version');
   $('retry').hidden=true;$('retry').textContent='重新连接';$('retry').onclick=check;
@@ -344,6 +375,9 @@ async function check(){
     if(m.type!=='connected')throw Error();
     const matches=ext===m.version;
     $('releaseOptions').hidden=!(matches&&m.channel);
+    $('maintenance').hidden=!(matches&&m.managed);
+    $('installUpdate').hidden=!(matches&&m.managed&&m.channel);
+    if(m.repairNeeded)$('maintenanceStatus').textContent='检测到语音组件缺失或大小异常，点右侧修复。';
     if(matches&&m.desktop)deskCheck(m.desktop).catch(()=>{});
     if(matches&&m.channel)releaseUI();
     document.title='随声字幕 '+ext+(matches?' · 已连接':' · 本机服务 '+m.version+' · 版本不一致');
@@ -366,7 +400,7 @@ async function check(){
         }
       }catch{}
     }
-  }catch{box.className='error';box.textContent='听译暂未连接 · 仍可使用中文字幕文件';$('retry').hidden=false}
+  }catch{box.className='error';box.textContent='听译暂未连接。打开原 app 里的 '+(deskMac?'Mac.command':'Windows.cmd')+'，点「检查并修复」';$('retry').hidden=false}
 }
 $('retry').onclick=check;
 check();
