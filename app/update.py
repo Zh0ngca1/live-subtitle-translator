@@ -193,7 +193,13 @@ def main():
     print('请先关闭听译和本机播放器。仅在信任来源时继续。')
     if input('Close playback first. Type Y to update, Enter to cancel / 输入 Y 确认更新，直接回车取消  ').strip().lower()!='y':return
     apply(root,old,new,args.rollback)
-    print('Done. Reload the extension. / 已完成。请在浏览器的扩展管理页重新加载「随声字幕」，打开选项确认已连接。')
+    print('Done. If you use the browser extension, reload it. / 已完成。如使用网页插件，请在扩展管理页重新加载并确认已连接。')
+    if (root/'Desktop/version.txt').is_file() and (root/'Desktop/version.txt').read_text(encoding='ascii').strip()!=validate(new):
+        if args.rollback:
+            print('Desktop build unchanged. / 回退只还原主程序文件，桌面版未更改。')
+        else:
+            entry='Windows.cmd' if sys.platform=='win32' else 'Mac.command'
+            print('Quit 译, then run '+entry+' and choose 2 to update desktop captions. / 右键「译」退出，再打开 '+entry+' 选 2 更新桌面版，保留现有设置。')
 if __name__=='__main__':
     try:main()
     except (EOFError,KeyboardInterrupt):print('已取消。')

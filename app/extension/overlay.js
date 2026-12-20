@@ -137,7 +137,7 @@ function setup(sid){
   </style>
   <div class="area">
     <div class="cap" role="status" aria-label="随声简体中文字幕"><span></span><span class="bottom"></span></div>
-    <div class="toast" role="status"></div>
+    <div id="status-message" class="toast" role="status"></div>
     <div class="bar show" role="toolbar" aria-label="随声字幕控制">
       <span class="mark"><i class="dot"></i><span class="tag">随声字幕</span></span>
       <button type="button" data-btn="mode" title="点击切换 低耗 → 稳句 → 抢先">低耗</button>
@@ -146,7 +146,7 @@ function setup(sid){
       <button type="button" data-btn="up" aria-label="上移字幕" title="上移字幕">↑</button>
       <button type="button" data-btn="down" aria-label="下移字幕" title="下移字幕">↓</button>
       <button type="button" data-btn="review" title="暂停并查看最近字幕" aria-expanded="false">回看</button>
-      <button type="button" data-btn="info" aria-label="查看字幕状态" title="字幕状态">ⓘ</button>
+      <button type="button" data-btn="info" aria-controls="status-message" aria-expanded="false" aria-label="查看字幕状态" title="字幕状态 · 再点收起">ⓘ</button>
       <button type="button" data-btn="help" aria-label="打开使用手册" title="本机视频和使用手册">?</button>
       <button type="button" data-btn="exit" aria-label="关闭随声字幕" title="关闭字幕">×</button>
     </div>
@@ -181,9 +181,14 @@ function setup(sid){
       })
     }catch{close()}
   }
-  function message(text,duration=3300){
+  const infoButton=el('[data-btn=info]');
+  function message(text,duration=3300,isInfo=false){
     clearTimeout(noticeTimer);toast.textContent=text;
-    if(duration)noticeTimer=setTimeout(()=>toast.textContent='',duration);
+    infoButton.setAttribute('aria-expanded',String(isInfo));
+    if(duration)noticeTimer=setTimeout(()=>{
+      toast.textContent='';
+      infoButton.setAttribute('aria-expanded','false');
+    },duration);
   }
   function focus(){
     bar.classList.add('show');clearTimeout(blurTimer);
@@ -566,10 +571,13 @@ function setup(sid){
     }
     if(action==='help'){emit({type:'manual'});return}
     if(action==='info'){
+      // Do not pin the toolbar after a pointer click. Keep keyboard focus.
+      if(ev.detail>0)infoButton.blur();
+      if(infoButton.getAttribute('aria-expanded')==='true'){message('',0);return}
       const source=mode==='audio'?(local?'本机文件听译':'网页听译'):mode==='ja'?'日文字幕翻译':'原片中文字幕';
       const mismatch=mode!=='zh'&&hostVersion&&hostVersion!==extVersion;
       const state=mode==='zh'?'无需听译':hostVersion?'服务 '+hostVersion:ready?'服务版本未知':'正在连接';
-      message(source+' · 扩展 '+extVersion+' · '+state+(mismatch?' · 版本不一致，请重新加载扩展':'')+' · 已显示 '+painted+' 条'+speedInfo(),6600);return;
+      message(source+' · 扩展 '+extVersion+' · '+state+(mismatch?' · 版本不一致，请重新加载扩展':'')+' · 已显示 '+painted+' 条'+speedInfo(),2000,true);return;
     }
     if(action==='up'||action==='down')prefs.y=Math.min(74,Math.max(3,prefs.y+(action==='up'?4:-4)));
     else prefs.scale=Math.max(.65,Math.min(2,prefs.scale+(action==='big'?.1:-.1)));

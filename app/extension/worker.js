@@ -676,9 +676,24 @@ function checkReleases(manual=false){
   if(!releaseTask)releaseTask=queryRelease(manual).catch(()=>'暂时无法检查更新').finally(()=>{releaseTask=null});
   return releaseTask;
 }
+// An update may offer the desktop client once. It never installs or captures.
+async function offerDesktop(event){
+  if(event?.reason!=='update'||!event.previousVersion||event.previousVersion===chrome.runtime.getManifest().version)return;
+  const {desktopOffered}=await chrome.storage.local.get(['desktopOffered']);
+  if(desktopOffered)return;
+  const m=await chrome.runtime.sendNativeMessage(host,{type:'init',check:true});
+  if(m?.type!=='connected'||m.version!==chrome.runtime.getManifest().version)return;
+  if(m.desktop==='installed'||m.desktop==='upgrade'){
+    await chrome.storage.local.set({desktopOffered:true,desktopPending:false});
+    return;
+  }
+  if(m.desktop!=='available')return;
+  await chrome.storage.local.set({desktopOffered:true,desktopPending:true});
+  if(!current)await openManual();
+}
 if(chrome.runtime.onStartup){
   chrome.runtime.onStartup.addListener(()=>checkReleases());
-  chrome.runtime.onInstalled.addListener(()=>checkReleases());
+  chrome.runtime.onInstalled.addListener(event=>{offerDesktop(event).catch(()=>{});checkReleases()});
   chrome.runtime.onMessage.addListener((m,sender,reply)=>{
     if(sender.id!==chrome.runtime.id||sender.url?.split('#')[0]!==manualURL||m?.to!=='releases')return;
     (m.refreshOnly?showRelease():checkReleases(m.manual===true)).then(reply,()=>reply('无法检查更新'));

@@ -63,3 +63,13 @@ details p{margin-bottom:0}footer{padding:4px 0 28px}button:focus-visible,summary
 #releaseOptions{border-bottom:1px solid #e0e9e7;margin-bottom:20px;padding-bottom:16px;color:#385b52;font-size:14px}
 #releaseOptions input{accent-color:#08796e}
 #releaseOptions small{display:block;width:100%}
+
+#desktopCard{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin:-12px 0 24px;padding:18px 24px;background:#fff;border:1px solid #dce6e2;border-radius:18px}
+#deskHint{font-size:14px;color:#47635c}
+#deskDialog{border:none;max-width:min(520px,90vw);padding:30px;border-radius:22px;color:#153d36;box-shadow:0 12px 48px #1627222a}
+#deskDialog::backdrop{background:#0e292774}
+#deskDialog h2{line-height:1.4;margin-top:10px}
+#deskLoginRow{display:block;padding:12px 0;cursor:pointer}
+#deskLogin{accent-color:#156052}
+#deskResult{color:#11604e;font-weight:600}
+#deskDialog .buttons{justify-content:flex-end;gap:12px}

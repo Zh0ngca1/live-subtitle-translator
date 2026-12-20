@@ -71,3 +71,12 @@
 !/app/requirements.txt
 !/app/setup.py
 !/app/update.py
+!/desktop/Guide.txt
+!/desktop/Source/App.swift
+!/desktop/Source/Audio.cs
+!/desktop/Source/Capture.swift
+!/desktop/Source/Overlay.swift
+!/desktop/Source/Session.swift
+!/desktop/Source/Windows.cs
+!/desktop/Source/bridge.py
+!/desktop/Source/main.swift

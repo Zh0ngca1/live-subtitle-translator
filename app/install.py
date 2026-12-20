@@ -220,8 +220,8 @@ def registration(browser,action):
                 f.write(CFG.read_bytes())
             os.replace(f.name,reg)
 
-def probe():
-    ensure(read(CFG)['allowed_origins']==[ORIGIN] and read(CFG)['path']==str(EXE),'Host settings mismatch')
+def probe(browser=True):
+    if browser:ensure(read(CFG)['allowed_origins']==[ORIGIN] and read(CFG)['path']==str(EXE),'Host settings mismatch')
     # Check the actual model constructor and VAD. Never silently pass on a fallback.
     src="""import sys;sys.path.insert(0,sys.argv[1])
 import importlib.metadata as md
@@ -238,6 +238,7 @@ if not e.seg.japanese or not e.counters.get('sound_ready') or simplified('簡體
 model('gtcrn_simple.onnx')
 e.model.close()"""
     subprocess.run([str(PYTHON),'-I','-B','-X','utf8','-c',src,str(HOST),str(ROOT/'requirements.txt')],check=True,timeout=120)
+    if not browser:return
     def message(m):
         b=json.dumps(m).encode()
         return struct.pack('=I',len(b))+b

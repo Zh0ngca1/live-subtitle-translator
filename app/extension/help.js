@@ -264,6 +264,77 @@ $('releaseCheck').onclick=async()=>{
   await chrome.storage.local.remove('skipRelease');
   await releaseUI(true);
 };
+const deskMac=/Mac/.test(navigator.platform);
+const deskWhere=deskMac?'Mac 屏幕右上方菜单栏':'Windows 任务栏右下角（可能收在 ∧ 里）';
+let deskState='',deskBusy=false;
+function deskRender(state){
+  deskState=state;
+  const present=state==='installed',outdated=state==='upgrade';
+  $('desktopCard').hidden=!['available','installed','upgrade','unsupported'].includes(state);
+  $('deskHint').textContent=present?'已安装 · '+deskWhere+'点「译」启停。右键可选应用。':
+    outdated?'桌面版有更新。请退出桌面版再更新，保留原来的设置。':
+    state==='unsupported'?'需要 Apple 芯片 Mac（macOS 14.2 起）或 Windows x64（10 22H2 起）。':'用喜欢的播放器听音声、看直播，直接看中文。';
+  $('deskAbout').hidden=state==='unsupported';
+  $('deskAbout').textContent=present?'使用方法':outdated?'更新桌面版':'了解并安装';
+}
+function deskShow(){
+  if(deskBusy||$('deskDialog').open)return;
+  const present=deskState==='installed',outdated=deskState==='upgrade';
+  $('deskOS').textContent=deskMac?'Mac':'Windows 预览版';
+  $('deskIntro').textContent=present?'从安装目录 app → Desktop 打开'+(deskMac?'「随声字幕.app」':' Captions.exe')+'，然后看'+deskWhere+'。':
+    '在'+deskWhere+'加一个「译」图标。原来的网页插件照常使用，不用同时开两边。';
+  $('deskNeeds').textContent=deskMac?'安装需要 Apple 命令行工具。首次启用时，允许系统音频录制即可，不需要麦克风。':'Windows 10 可听默认播放设备的声音。单应用听译建议使用 Windows 11。';
+  $('deskLoginRow').hidden=present||outdated;
+  $('deskLogin').checked=false;
+  if(outdated)$('deskIntro').textContent='先右键「译」退出桌面版，再更新。原有的登录启动和音源设置会保留。';
+  $('deskLater').textContent=present?'知道了':outdated?'以后再说':'暂不安装';
+  $('deskInstall').hidden=present;
+  $('deskInstall').textContent=outdated?'更新并打开':'安装并打开';
+  $('deskResult').textContent='';
+  $('deskReturn').textContent=present?'右键「译」可更改登录启动和字幕外观。':'以后可以右键扩展图标，在「选项」里安装。';
+  $('deskDialog').showModal();
+}
+async function deskCheck(state){
+  deskRender(state);
+  const {desktopPending}=await chrome.storage.local.get(['desktopPending']);
+  if(!desktopPending)return;
+  if(state==='available'){
+    if(active||selected)return;
+    if(document.visibilityState!=='visible'){
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()},{once:true});
+      return;
+    }
+    deskShow();
+  }
+  await chrome.storage.local.set({desktopPending:false,desktopOffered:true});
+}
+$('deskAbout').onclick=deskShow;
+$('deskLater').onclick=()=>$('deskDialog').close();
+$('deskDialog').oncancel=e=>{if(deskBusy)e.preventDefault()};
+$('deskInstall').onclick=async e=>{
+  if(!e.isTrusted||deskBusy||!['available','upgrade'].includes(deskState))return;
+  const status=$('deskResult');
+  if(active||selected){status.textContent='请先关闭本机播放器，再安装桌面字幕。';return}
+  deskBusy=true;
+  $('deskInstall').disabled=$('deskLater').disabled=$('deskLogin').disabled=true;
+  status.textContent='正在准备桌面字幕，请保留此页，完成后会显示「译」。';
+  try{
+    const m=await chrome.runtime.sendNativeMessage('local.suisheng.captions',
+      {type:'init',check:true,desktop:'install',login:$('deskLogin').checked&&!$('deskLoginRow').hidden});
+    if(!['ready','installed'].includes(m?.state))throw Error(m?.text||'');
+    deskRender('installed');
+    await chrome.storage.local.set({desktopOffered:true,desktopPending:false});
+    $('deskInstall').hidden=$('deskLoginRow').hidden=true;
+    $('deskLater').textContent='完成';
+    status.textContent='已安装。播放日语音声或直播，点'+deskWhere+'的「译」。再点一次停止。';
+    $('deskReturn').textContent='右键「译」可以更改登录启动和字幕外观。';
+  }catch(err){
+    status.textContent=err.message?.includes('xcode-select')?err.message:'安装未完成。请先退出桌面版，打开 app 里的 '+(deskMac?'Mac.command':'Windows.cmd')+'，选择桌面版查看提示。网页插件仍可用。';
+  }finally{
+    deskBusy=false;
+    $('deskInstall').disabled=$('deskLater').disabled=$('deskLogin').disabled=false;
+  }
+};
 async function check(){
   const box=$('version');
   $('retry').hidden=true;$('retry').textContent='重新连接';$('retry').onclick=check;
@@ -273,6 +344,7 @@ async function check(){
     if(m.type!=='connected')throw Error();
     const matches=ext===m.version;
     $('releaseOptions').hidden=!(matches&&m.channel);
+    if(matches&&m.desktop)deskCheck(m.desktop).catch(()=>{});
     if(matches&&m.channel)releaseUI();
     document.title='随声字幕 '+ext+(matches?' · 已连接':' · 本机服务 '+m.version+' · 版本不一致');
     box.className=matches?'ok':'error';$('retry').hidden=matches;

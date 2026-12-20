@@ -1,6 +1,6 @@
 """Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
 import os, pathlib, struct, sys, json, time, threading, statistics, collections
-VERSION='1.23.0'
+VERSION='1.24.0'
 if sys.platform=='win32':
     import msvcrt
     for stream in (sys.stdin,sys.stdout):
@@ -169,14 +169,63 @@ def latest_release(repo):
         return tag[1:]
     return ''
 
+def desktop_status():
+    """Check only this installation. Do not enumerate running apps or start models."""
+    import platform
+    home=ROOT.parent
+    win=sys.platform=='win32'
+    base=home/'Desktop'
+    launcher=base/('Captions.exe' if win else '随声字幕.app/Contents/MacOS/Captions')
+    if launcher.is_file():
+        try:
+            if (base/'version.txt').read_text(encoding='ascii').strip()!=VERSION:return 'upgrade'
+        except OSError:pass
+        return 'installed'
+    if not (home/'setup.py').is_file() or not (home/'SHA256SUMS').is_file():return 'manual'
+    if win:
+        ok=platform.machine().lower()=='amd64' and sys.getwindowsversion().build>=19045
+    else:
+        ok=sys.platform=='darwin' and platform.machine()=='arm64' and tuple(map(int,platform.mac_ver()[0].split('.')[:2]))>=(14,2)
+    return 'available' if ok else 'unsupported'
+
+def desktop_install(login):
+    """Only the bundled setup entrypoint can be selected, with a boolean preference."""
+    import hashlib,runpy
+    home=ROOT.parent
+    level=desktop_status()
+    if level=='installed':return dict(type='desktop',state=level)
+    if level not in ('available','upgrade'):return dict(type='desktop',state=level)
+    if (home/'.suisheng-update-lock').exists():raise ValueError('updating')
+    hashes=dict(row.split('  ',1)[::-1] for row in (home/'SHA256SUMS').read_text().splitlines())
+    for name in ('setup.py','install.py','host/service.py'):
+        file=home/name
+        if file.is_symlink() or hashlib.sha256(file.read_bytes()).hexdigest()!=hashes[name]:
+            raise ValueError('Installation mismatch')
+    options=runpy.run_path(str(home/'setup.py'),run_name='caption_setup')
+    options['kit'].verify_files()
+    if options['kit'].manifest()!=VERSION:raise ValueError('Version mismatch')
+    guard=home/'.desktop-installing'
+    guard.mkdir()
+    try:
+        options['desktop_build'](VERSION)
+        options['desktop_start'](login)
+    finally:guard.rmdir()
+    return dict(type='desktop',state='ready')
+
 def run():
     config=json.loads((ROOT/'local.suisheng.captions.json').read_text(encoding='utf-8'))
     if len(sys.argv)<2 or sys.argv[1] not in config['allowed_origins']:return
     hello=recv()
     if not hello or hello.get('type')!='init':return
     if hello.get('check'):
+        if hello.get('desktop')=='install':
+            try:result=desktop_install(hello.get('login') is True)
+            except Exception as exc:
+                result=dict(type='desktop',state='failed',text=str(exc) if 'xcode-select' in str(exc) else '')
+            send(result)
+            return
         channel=release_channel()
-        msg=dict(type='connected',version=VERSION,channel=channel)
+        msg=dict(type='connected',version=VERSION,channel=channel,desktop=desktop_status())
         if channel and hello.get('release') is True:
             try:msg['available']=latest_release(channel)
             except Exception:msg['available']=''

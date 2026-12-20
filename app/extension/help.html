@@ -35,6 +35,21 @@
 <p class="hint">以后按 <strong id="localkey">⌥ ⇧ L</strong> 回到此页。也可以右键扩展图标，选择「选项」。</p>
 </section>
 </div>
+<section id="desktopCard" hidden>
+ <div><strong>桌面悬浮字幕</strong><div id="deskHint">用喜欢的播放器听音声、看直播，直接看中文。</div></div>
+ <button id="deskAbout">了解并安装</button>
+</section>
+<dialog id="deskDialog" aria-labelledby="deskTitle">
+ <div class="eyebrow">桌面悬浮字幕 · <span id="deskOS"></span></div>
+ <h2 id="deskTitle">听音声、看直播，也能看中文字幕</h2>
+ <p id="deskIntro"></p>
+ <p>使用已有的本机模型，启动后只显示「译」。点击才听译全部系统声音，可能包括通知。再点停止。右键可以选择应用。</p>
+ <p id="deskNeeds" class="hint"></p>
+ <label id="deskLoginRow"><input type="checkbox" id="deskLogin"> 登录时启动，只显示图标，不自动听译</label>
+ <p id="deskResult" role="status"></p>
+ <div class="buttons"><button id="deskLater">暂不安装</button><button id="deskInstall" class="primary">安装并打开</button></div>
+ <div class="hint" id="deskReturn">以后可以右键扩展图标，在「选项」里安装。</div>
+</dialog>
 <div id="notice" role="status" hidden></div>
 <section id="player" hidden>
 <div id="stage">

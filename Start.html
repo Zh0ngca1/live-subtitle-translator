@@ -83,10 +83,10 @@ html[lang=en] #player{align-self:center}
 <main>
 <section class="hero">
 <div>
-<div class="mini">Japanese audio → Chinese subtitles　·　随声字幕　/　1.23.0</div>
+<div class="mini">Japanese audio → Chinese subtitles　·　随声字幕　/　1.24.0</div>
 <h1>看日语视频，<br>跟上每句对白。</h1>
-<p>让日语对白变成简体中文字幕。长句多留一会儿，没看清的地方，点「回看」就能再听一遍。</p>
-<div class="buttons"><button id="try" class="primary">▶　试听示例 · 18 秒</button><a href="#install" data-open="install" class="btn">我想用在自己的视频上</a></div>
+<p>用网页插件看视频，点「回看」就能重听。用桌面悬浮字幕听日语音声、看直播，点一下「译」就能看中文。</p>
+<div class="buttons"><button id="try" class="primary">▶　试听示例 · 18 秒</button><a href="#install" data-open="install" class="btn">安装实时字幕</a></div>
 </div>
 <section id="player" aria-label="免安装字幕示例">
 <div class="art">
@@ -143,7 +143,7 @@ html[lang=en] #player{align-self:center}
 </section>
 <section class="tile">
 <h2>没有中文字幕？</h2>
-<p>装好听译后，网页上点随声图标。日文 SRT 或 VTT 可以直接译成中文。电脑里的视频按 <kbd id="key">Option + Shift + L</kbd> 打开，选好就能看。</p>
+<p>网页点随声图标，桌面点「译」，两种方式可单独安装。用网页插件打开本机视频，按 <kbd id="key">Option + Shift + L</kbd>。</p>
 <div class="buttons"><button id="copy">复制给智能助手</button><a class="primary btn" href="#install" data-open="install">安装步骤</a></div>
 </section>
 </div>
@@ -151,13 +151,18 @@ html[lang=en] #player{align-self:center}
 <section id="watch" hidden><div class="row"><h2>正在观看</h2><button id="close">关闭文件</button></div><video controls id="video" playsinline></video></section>
 <section class="faq" id="tips">
 <details id="install"><summary>怎么开启实时听译？</summary>
-<p>如果你有能操作本机的智能助手，把解压后的文件夹交给它，告诉它平时用哪个浏览器。可以直接把这段话发给它。</p>
-<blockquote id="prompt">我想用随声字幕看日语视频。请按文件夹里的 AGENTS.md，帮我把听译装到我常用的浏览器，按这台电脑的配置准备好模型。装好告诉我怎么开始看就行。</blockquote>
-<ol><li>自己安装时，请把整个文件夹放好，之后尽量别移动。准备 64 位 Python 3.11 和 Ollama，首次下载需要联网，建议留 4 GB 空间。</li><li>在 app 文件夹里，Mac 打开 Mac.command，Windows 打开 Windows.cmd。跟着提示选择浏览器。</li><li>在浏览器的扩展管理里开启开发者模式，选「加载已解压的扩展程序」，打开 app 里的 extension 文件夹。把随声图标固定到工具栏。</li></ol>
-<p>支持 Apple 芯片的 Mac（macOS 14 起），可用 115、Chrome 或 Edge。Windows x64 目前为预览版，可用 Chrome 或 Edge，尚待实机验证。详细步骤和移除方法见 app 里的 Install.md。</p>
+<ol>
+<li>把解压后的文件夹放在固定位置。准备 64 位 Python 3.11 和 Ollama，首次下载需要联网，建议留 4 GB 空间。</li>
+<li><strong id="entry">打开 app 里的 Mac.command 或 Windows.cmd</strong>。按 1 装网页插件，按 2 装桌面字幕，按 3 两个都装。两者共用模型。</li>
+<li>装桌面版时会问是否登录时启动，直接回车默认关闭。装好后点「译」开始或停止，右键选应用。默认听系统播放的所有声音，可能包括通知。</li>
+<li>只装桌面版到这里就完成了。装网页插件时，按提示选择浏览器。在扩展管理里开启开发者模式，点「加载已解压的扩展程序」，选 app 里的 extension 文件夹，固定随声图标。</li>
+</ol>
+<p>Apple 芯片 Mac 的网页插件需 macOS 14 起，桌面版需 14.2 起和 Apple 命令行工具。Windows x64 版尚待实机验证。详细步骤见 app 里的 Install.md。</p>
+<p>如果想让智能助手帮忙，把解压后的文件夹和这段话交给它。</p>
+<blockquote id="prompt">我想用随声字幕。请按 AGENTS.md 检查电脑配置，确认我要装网页插件、桌面字幕还是两者都装。默认不设登录启动。帮我准备共用模型，装好后告诉我怎么用。</blockquote>
 </details>
 <details><summary>以后怎么更新？</summary>
-<p>离线包可向原分享者获取新版。公开发行版请先结束听译，打开 app 里的 Update.command（Mac）或 Update.cmd（Windows）。确认后会同时更新扩展和听译程序。回到浏览器的扩展管理页，点随声字幕的重新加载即可。原来的模型和设置都能继续用。公开发行版每天最多自动检查一次 GitHub 版本。右键扩展图标打开选项可以关闭提醒。</p></details>
+<p>从 1.23.0 升级时，先停止听译，右键网页插件 → 选项 → 检查更新。公开版在原来的 app 文件夹里运行 Update.command 或 Update.cmd。已装桌面版时先退出「译」。离线包请按 Install.md 从新版压缩包更新。装了网页插件就重新加载，装了桌面版就重新打开安装程序选 2。网页插件更新后可能会介绍一次桌面版。选「暂不安装」后仍可右键插件打开「选项」，点「了解并安装」。</p></details>
 <details><summary>听译能跟上吗？</summary>
 <p>理想状态是说完一句，大约一秒就能看到中文，前一句还没读完，下一句先排在下方。默认「低耗」会等停顿再出字。鼠标移到视频右上角，点「回看」可以暂停，选一句就能跳回去。</p>
 <p>页面上的 18 秒示例用预先生成的听译结果，三句的主要意思都能传达，最后一句省略了「听说」。装好后，打开扩展选项，点「听听效果」可用自己的电脑实时听译。</p>
@@ -180,19 +185,26 @@ if(en){
  $('language').textContent='中文';
  many('nav a',['Local video','Help','Install']);
  set('h1','Watch in Japanese. Read in Chinese.');
- set('.hero p','Get Simplified Chinese captions on web videos and local files. Long lines stay on screen longer. Pause and jump back to any recent line.');
+ set('.hero p','Replay a line in the browser or see Chinese captions over your favorite audio player and live streams. Install either version or both.');
  set('#try','▶  Preview · 18 sec');set('.hero a','Set up live captions');
  set('#badge','Everyday Japanese · Recorded preview');set('#rewind','Back');set('#refLabel','Meaning');
  many('.tile h2',['Already have Chinese subtitles?','Need Chinese captions?']);
- many('.tile p',['Drop a video here with its Chinese SRT or VTT file. No installation needed. Both files stay on your computer.','Install the extension to caption a browser tab or translate Japanese subtitle files. Open local files with the shortcut below.']);
+ many('.tile p',['Drop a video here with its Chinese SRT or VTT file. No installation needed. Both files stay on your computer.','Click 译 on your desktop for audio, or the extension icon for web video. Use this shortcut for local video in the extension.']);
  document.querySelectorAll('.tile p')[1].append(document.createElement('br'),Object.assign(document.createElement('kbd'),{id:'key',textContent:'Option + Shift + L'}));
  set('label[for=files]','Choose both files');set('#copy','Copy for assistant');set('.tile a','Install');set('#close','Close file');set('#watch h2','Now playing');
  many('summary',['Set up live captions','How do I update?','What should I expect?']);
- set('#prompt','Please follow AGENTS.md to set up live Japanese-to-Chinese captions on this computer for my usual browser. Check the connection and show me how to start watching.');
- many('#install li',['Keep this folder in a permanent location. You need 64-bit Python 3.11, Ollama, internet for the first download and about 4 GB of free space.','In app, open Mac.command or Windows.cmd. Choose your browser by number.','Open your browser’s extensions page, enable Developer mode, choose Load unpacked and select app/extension. Pin 随声字幕 and open Options to check the connection.']);
- many('.faq p',['Follow the steps below, or share the following request with a local assistant.','Apple silicon with macOS 14+ supports 115, Chrome and Edge. Windows x64 with Chrome or Edge is a preview. See app/Install.md for details.','Offline copy? Get the next zip from its publisher. For a public release, stop captions, run app/Update.command or app/Update.cmd and review the version. Then reload the extension. Public releases check GitHub at most once a day. Turn reminders off in Options.','The default 低耗 mode waits for a pause and keeps two turns visible when needed. Open 回看 to pause and jump back to a line.','The preview uses precomputed captions. The final line loses the nuance of “I heard”. Open extension Options for a live run on this computer.','Soft or overlapping speech may be missed. Select 回看 → 保存 SRT to save the captured lines and reuse them with the same video.']);
+ set('#prompt','Please follow AGENTS.md. Check my hardware and confirm whether I want web, desktop or both. Leave launch at login off unless requested. Set up the shared models and show me how to start.');
+ const steps=document.querySelectorAll('#install li');
+ steps[0].textContent='Keep the extracted folder in place. Install 64-bit Python 3.11 and Ollama. Allow 4 GB free and internet access for the first download.';
+ $('entry').nextSibling.textContent='. Choose 1 for Web, 2 for Desktop or 3 for both. They share the same models.';
+ steps[2].textContent='Desktop offers launch at login. Press Enter to leave it off. Click 译 to start or stop. It hears all playback including notifications by default. Right-click to choose one app.';
+ steps[3].textContent='Desktop only? You’re done. For Web, choose a browser, enable Developer mode in its extensions manager, choose Load unpacked and select app/extension. Pin the icon.';
+ many('.faq p',['Web requires macOS 14+ on Apple silicon. Desktop requires 14.2+ and Apple Command Line Tools. Windows x64 is a preview. See app/Install.md for details.','For help from a local assistant, share this folder and the request below.','On 1.23.0, stop listening and open extension Options → 检查更新. Quit the desktop app if present. Run Update.command or Update.cmd in the original app folder for a public release. For offline copies see Install.md. Reload the extension if installed. For an existing desktop app, run setup again and pick 2. You can skip the desktop offer and add it later from extension Options.', 'The default 低耗 mode waits for a pause and keeps two turns visible when needed. Open 回看 to pause and jump back to a line.','The preview uses precomputed captions. The final line loses the nuance of “I heard”. Open extension Options for a live run on this computer.','Soft or overlapping speech may be missed. Select 回看 → 保存 SRT to save the captured lines and reuse them with the same video.']);
  set('footer span:last-child','Local playback · No account');
 }
+const platform=navigator.userAgentData?.platform||navigator.platform||'';
+const entry=/^Win/i.test(platform)?'Windows.cmd':/^Mac/i.test(platform)?'Mac.command':'';
+$('entry').textContent=entry?(en?'Open app/'+entry:'打开 app 里的 '+entry):(en?'Open app/Mac.command or app/Windows.cmd':'打开 app 里的 Mac.command 或 Windows.cmd');
 const everyday=[
 {a:.85,b:5.65,ref:'这趟车下一站不停。',zh:'这列电车不会在下一个站停车'},
 {a:5.95,b:10.42,ref:'我还以为已经预约了。',zh:'还以为已经预约好了呢'},

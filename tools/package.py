@@ -6,6 +6,22 @@ sys.path.insert(0,str(ROOT/'app'))
 import update as u
 EXAMPLE='2939178c756a7b1fc57389ad27e46224437032abf2b6a30d01adb529adc6ac63'
 
+DESKTOP = ['Guide.txt', 'Source/App.swift', 'Source/Audio.cs', 'Source/Capture.swift', 'Source/Overlay.swift', 'Source/Session.swift', 'Source/Windows.cs', 'Source/bridge.py', 'Source/main.swift']
+def include_desktop(setup):
+    # Keep the 1.23 updater's file list intact. The sources ship as plain text.
+    lines=['DESKTOP_FILES = {']
+    for name in DESKTOP:
+        file=ROOT/'desktop'/name
+        u.require(file.resolve()==file and file.is_file(),'Invalid desktop source')
+        content=file.read_text(encoding='utf-8')
+        if name.endswith('.py'):compile(content,name,'exec')
+        delimiter=chr(39)*3
+        u.require(delimiter not in content and content.endswith(chr(10)),'Unexpected source delimiter')
+        lines.append(repr(name)+': r'+delimiter+content+delimiter+',')
+    lines.append('}')
+    u.require(setup.count(b'DESKTOP_FILES = {}')==1,'Desktop source marker missing')
+    return setup.replace(b'DESKTOP_FILES = {}',chr(10).join(lines).encode())
+
 def collect(repo=''):
     u.require(not repo or re.fullmatch(u.REPO,repo),'无效发布地址')
     names=json.loads((ROOT/'tools/list.json').read_text(encoding='utf-8'))
@@ -14,6 +30,7 @@ def collect(repo=''):
     for name in names:
         f=u.path(ROOT/'app',name)
         b=f.read_bytes()
+        if name=="setup.py":b=include_desktop(b)
         if name.endswith('.py'):compile(b,name,'exec')
         if name.endswith('.cmd'):b=b.replace(b'\r\n',b'\n').replace(b'\n',b'\r\n')
         if name.endswith('.mp4'):u.require(name=='extension/example.mp4' and u.sha(b)==EXAMPLE,'示例发生变化')

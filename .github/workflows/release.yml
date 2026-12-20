@@ -8,7 +8,44 @@ concurrency:
   group: publish-live-subtitle-translator
   cancel-in-progress: false
 jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Check the packaged Windows tray and browser bridge
+        shell: python
+        run: |
+          from pathlib import Path
+          import json, runpy, struct, subprocess, sys, tempfile, zipfile
+          subprocess.run([sys.executable, '-IB', 'tools/package.py'], check=True)
+          with tempfile.TemporaryDirectory() as tmp:
+              with zipfile.ZipFile('dist/LiveSubtitleTranslator.zip') as z:
+                  z.extractall(tmp)
+              app = Path(tmp) / 'LiveSubtitleTranslator' / 'app'
+              setup = runpy.run_path(str(app / 'setup.py'), run_name='caption_setup')
+              kit = setup['kit']
+              kit.verify_files()
+              version = kit.manifest()
+              subprocess.run([sys.executable, '-IB', '-m', 'venv', '--without-pip', str(app / '.venv')], check=True)
+              kit.launcher()
+              def check_status(expected):
+                  body = json.dumps({'type': 'init', 'check': True}).encode()
+                  message = struct.pack('<I', len(body)) + body
+                  data = subprocess.run([str(kit.EXE), kit.ORIGIN], input=message, capture_output=True, timeout=20, check=True).stdout
+                  assert len(data) >= 4 and struct.unpack('<I', data[:4])[0] == len(data)-4
+                  reply = json.loads(data[4:])
+                  assert reply['version'] == version and reply['desktop'] == expected, reply
+              check_status('available')
+              setup['desktop_build'](version)
+              check_status('installed')
+              print('Windows desktop self-check and browser connection passed', version)
   release:
+    needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -32,4 +69,16 @@ jobs:
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" dist/LiveSubtitleTranslator.zip dist/LiveSubtitleTranslator.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "随声字幕 · Live Subtitle Translator $GITHUB_REF_NAME" \
-            --notes "Download LiveSubtitleTranslator.zip, extract it and open Start.html. 请下载 LiveSubtitleTranslator.zip，完整解压后打开 Start.html。"
+            --latest --notes-file - <<NOTES
+          **[Download LiveSubtitleTranslator.zip](https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/LiveSubtitleTranslator.zip)** · [中文安装手册](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/app/Install.md#中文指南) · [English guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/app/Install.md)
+
+          ### 随声字幕
+          - 网页插件与桌面悬浮字幕可以单独安装，也能共用一套模型。点「译」启停，右键选应用。登录时启动默认关闭。
+          - **Windows x64 预览版** · 完整解压，打开 **Start.html**。准备 Python 3.11 x64 和 Ollama，双击 **app/Windows.cmd**。听音声、看直播选 **2**，网页插件选 **1**，两者都装选 **3**。托盘图标可能在 **∧** 里。Windows 网页插件支持 Chrome、Edge、Chromium。
+          - **从 1.23.0 升级** · 关闭听译，右键插件 → 选项 → 检查更新。在原 app 目录运行 **Update.cmd** 或 **Update.command**，确认后重新加载扩展。不会自动安装桌面版。离线包请参阅安装手册。
+
+          ### Live Subtitle Translator
+          - Install the browser extension, desktop captions or both. They share local models. Click **译** to start or stop. Right-click for one app. Launch at login is optional and off by default.
+          - **Windows x64 preview** · Extract the zip and open **Start.html**. Install Python 3.11 x64 and Ollama, then open **app/Windows.cmd**. Choose **2** for desktop, **1** for Web or **3** for both. Check the hidden tray icons for **译**.
+          - **Upgrading from 1.23.0** · Stop captions, check for updates in extension Options, run **Update.cmd** or **Update.command** in your original app folder and reload the extension. Desktop is opt-in. See the guide for offline upgrades.
+          NOTES
