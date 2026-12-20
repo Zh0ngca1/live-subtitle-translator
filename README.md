@@ -1,5 +1,9 @@
 # Live Subtitle Translator · 随声字幕
 
+**[Download the latest version](https://github.com/Zh0ngca1/live-subtitle-translator/releases/latest/download/LiveSubtitleTranslator.zip)** · [All releases](https://github.com/Zh0ngca1/live-subtitle-translator/releases)
+
+Extract the zip and open **Start.html**. The preview works offline.
+
 [简体中文](README.zh-CN.md) · [Installation and playback](app/Install.md)
 
 Read **Simplified Chinese subtitles** as Japanese dialogue plays in your browser or in a local video. Two lines can stay visible together. Missed something? Open **回看** to pause and jump back to a line.

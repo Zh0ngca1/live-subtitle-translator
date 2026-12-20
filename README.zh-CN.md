@@ -1,5 +1,9 @@
 # 随声字幕 · Live Subtitle Translator
 
+**[下载最新版](https://github.com/Zh0ngca1/live-subtitle-translator/releases/latest/download/LiveSubtitleTranslator.zip)** · [查看历史版本](https://github.com/Zh0ngca1/live-subtitle-translator/releases)
+
+完整解压后双击 **Start.html**，无需安装即可先试听。
+
 [English](README.md) · [安装与使用详解](app/Install.md#中文指南)
 
 网页看日语视频，点一下就能看简体中文字幕。长句会多留一会儿，下一句先排在下方。错过一句就点 **回看**，选中那句跳回去。
