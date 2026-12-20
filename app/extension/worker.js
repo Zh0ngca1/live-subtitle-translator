@@ -111,7 +111,7 @@ function stop(s,error='',reason='manual'){
   chrome.tabs.onUpdated.removeListener?.(updated);
   clearTimeout(s.timer);clearTimeout(s.retry);clearInterval(s.watch);
   s.lead=[];if(s.port)s.finish(reason);
-  badge(s.tab,error?'!':'','#b54926');
+  badge(s.tab,error?'!':null,error?'#b54926':'#a14700');
   closing=(async()=>{
     await toPage(s,{type:'stop',error}).catch(()=>{});
     if(s.capture){
@@ -636,4 +636,52 @@ async function startBuffer(s){
   }catch{}finally{
     if(s.buffer===b)await removeBuffer(s);
   }
+}
+
+// Check a release tag only when idle. No media, page URL or user identifier.
+function newer(tag,installed){
+  if(!/^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){2}$/.test(tag||''))return false;
+  const a=tag.split('.').map(Number),b=installed.split('.').map(Number);
+  for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];
+  return false;
+}
+let releaseTask;
+async function showRelease(){
+  const {releaseInfo:r,skipRelease,releaseOff}=await chrome.storage.local.get(['releaseInfo','skipRelease','releaseOff']);
+  const info=chrome.runtime.getManifest();
+  const tag=(!releaseOff&&r?.channel&&newer(r.tag,info.version)&&r.tag!==skipRelease)?r.tag:'';
+  await chrome.storage.local.set({releaseHint:tag});
+  if(tag)await chrome.action.setBadgeBackgroundColor({color:'#a14700'});
+  await chrome.action.setBadgeText({text:tag?'新':''});
+  await chrome.action.setTitle({title:tag?'随声字幕 · 有新版 '+tag+'，右键打开选项查看':info.action.default_title});
+}
+async function queryRelease(manual){
+  const {releaseInfo:old,releaseOff}=await chrome.storage.local.get(['releaseInfo','releaseOff']);
+  const now=Date.now(),installed=chrome.runtime.getManifest().version;
+  if(current){await showRelease();return '听译结束后再检查'}
+  if(!manual&&(releaseOff||(old?.installed===installed&&now>=old.at&&now-old.at<86400000))){
+    await showRelease();return '';
+  }
+  const m=await chrome.runtime.sendNativeMessage(host,{type:'init',check:true,release:true});
+  if(m.type!=='connected'||m.version!==installed)return '请先确认本机服务与扩展版本一致';
+  const channel=m.channel||'';
+  const tag=m.available||(channel&&old?.channel===channel?old.tag:'');
+  await chrome.storage.local.set({releaseInfo:{channel,tag,at:now,installed}});
+  await showRelease();
+  if(!channel)return '离线安装包不联网检查版本';
+  if(!m.available)return '暂时无法获取版本，稍后再试';
+  return newer(m.available,installed)?'有新版 '+m.available:'已是最新版';
+}
+function checkReleases(manual=false){
+  if(!releaseTask)releaseTask=queryRelease(manual).catch(()=>'暂时无法检查更新').finally(()=>{releaseTask=null});
+  return releaseTask;
+}
+if(chrome.runtime.onStartup){
+  chrome.runtime.onStartup.addListener(()=>checkReleases());
+  chrome.runtime.onInstalled.addListener(()=>checkReleases());
+  chrome.runtime.onMessage.addListener((m,sender,reply)=>{
+    if(sender.id!==chrome.runtime.id||sender.url?.split('#')[0]!==manualURL||m?.to!=='releases')return;
+    (m.refreshOnly?showRelease():checkReleases(m.manual===true)).then(reply,()=>reply('无法检查更新'));
+    return true;
+  });
 }

@@ -55,3 +55,11 @@ details{border-top:1px solid #e7ecea;padding:13px 0}details:first-of-type{margin
 details p{margin-bottom:0}footer{padding:4px 0 28px}button:focus-visible,summary:focus-visible,label:focus-visible{outline:3px solid #53b69c}
 @media(max-width:800px){.wrap{padding-inline:16px}.hero{grid-template-columns:1fr;gap:14px;margin:18px 0}.hero section,#guide,.faq,#player{padding:20px}dl div{grid-template-columns:1fr;gap:2px}h1,.hero h2{font-size:23px}.demo{gap:3px}.brand span{display:none}}
 @media print{#player,#choose,#static,#notice,footer{display:none!important}body{font-size:13px}details>*{display:block!important}.hero{margin:12px 0}.wrap{padding:0}.hero section,#guide,.faq{padding:16px;margin-bottom:12px}}
+
+#releaseBox{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:15px 20px;margin-top:20px;background:#fef3da;border:1px solid #edc37a;color:#643813;border-radius:14px;font-size:14px}
+#releaseName{font-size:17px}
+#releaseLink{background:#874408;color:white;border-color:#874408;text-decoration:none}
+#ignoreRelease{border-color:transparent;background:transparent;color:#644128}
+#releaseOptions{border-bottom:1px solid #e0e9e7;margin-bottom:20px;padding-bottom:16px;color:#385b52;font-size:14px}
+#releaseOptions input{accent-color:#08796e}
+#releaseOptions small{display:block;width:100%}

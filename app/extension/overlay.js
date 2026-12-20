@@ -15,6 +15,21 @@ class Reader {
     const n=Array.from(text.replace(/\s/g,'')).length;
     return Math.max(2300,Math.min(9000,1550+n*185));
   }
+  amend(id,text){
+    for(const r of [...this.rows,...this.waiting]){
+      if(r.partial||r.replay)continue;
+      const parts=r.pieces||[r],part=parts.find(p=>p.id===id);
+      if(!part||part.corrected||part.text===text)continue;
+      part.text=text;part.corrected=true;
+      if(r.pieces)r.text=parts.map(p=>p.text).join('　');
+      const visible=this.rows.includes(r);
+      // Give the changed text time to be read without evicting the other row.
+      r.left=Math.max(r.left,visible?Math.min(this.duration(text),3000):this.duration(text));
+      if(visible)this.paint(this.rows);
+      return true;
+    }
+    return false;
+  }
   put(c){
     const all=[...this.rows,...this.waiting];
     const preview=all.find(x=>x.id===c.id);
@@ -44,6 +59,8 @@ class Reader {
         if(!last.partial&&!next.partial&&last.text.length+next.text.length<=18&&
            next.text.length<=8&&(last.parts||1)<3){
           this.waiting.shift();
+          last.pieces??=[{id:last.id,text:last.text,corrected:last.corrected}];
+          last.pieces.push({id:next.id,text:next.text,corrected:next.corrected});
           last.text+='　'+next.text;last.parts=(last.parts||1)+1;
           last.left=Math.max(last.left,next.left);this.paint(this.rows,next);
           continue;
@@ -466,6 +483,19 @@ function setup(sid){
     if(m.type!=='cue'||(!fast&&m.partial))return;
     if(m.kind==='track'){pending.delete(m.key);translated.set(m.key,m);tick();return}
     if(!local&&m.revision!==undefined&&m.revision!==revision)return;
+    if(m.amend){
+      if(mode!=='audio'||video.seeking||typeof m.text!=='string'||!m.text.trim()||m.partial)return;
+      const match=x=>x.key===m.key&&x.gen===m.gen&&x.end===m.end&&!x.corrected;
+      const early=future.find(match);
+      if(early){early.text=m.text;early.corrected=true;return}
+      const item=cache.findLast(c=>match(c)&&c.epoch===timerGen);
+      if(!item)return;
+      item.text=m.text;item.corrected=true;
+      if(reviewOpen)fillReview(reviewEntries());
+      advance(video.paused||video.readyState<2);
+      reader.amend('l'+timerGen+':'+m.key,m.text);
+      return;
+    }
     if(m.web&&m.due===undefined){
       if(video.seeking||!m.text||!Number.isFinite(m.begin)||!Number.isFinite(m.end)||m.end<video.currentTime-2||
          m.end>video.currentTime+5.5||m.end<m.begin||m.partial)return;
@@ -481,6 +511,7 @@ function setup(sid){
     if(!m.partial){
       if(!m.text||!Number.isFinite(m.begin)||!Number.isFinite(m.end)||video.seeking||video.currentTime<m.begin-.5)return;
       const entry=remember(m.web?{...m,begin:m.due??m.onset??m.begin}:m);
+      if(entry)Object.assign(entry,{gen:m.gen,key:m.key,epoch:timerGen,corrected:!!m.corrected});
       if(!cache.includes(entry)){
         entry.key=m.key;cache.push(entry);if(cache.length>2500)cache.shift();
       }
@@ -498,7 +529,23 @@ function setup(sid){
   originalTrack();
   message('正在启动本机字幕…',0);
   modeBtn.hidden=mode!=='audio';
-  chrome.storage.local.get(['style','fast','eco']).then(({style,fast:f,eco:e})=>{
+  function releaseLabel(tag){
+    if(done||local)return;
+    const link=el('[data-btn=help]');
+    link.textContent=tag?'有新版':'?';
+    link.style.color=tag?'#ffdb8d':'';
+    link.title=tag?'随声字幕 '+tag+' · 查看更新':'本机视频和使用手册';
+    link.setAttribute('aria-label',link.title);
+  }
+  function releaseChanged(changes,area){
+    if(area==='local'&&changes.releaseHint)releaseLabel(changes.releaseHint.newValue);
+  }
+  if(!local&&chrome.storage.onChanged){
+    chrome.storage.onChanged.addListener(releaseChanged);
+    signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(releaseChanged),{once:true});
+  }
+  chrome.storage.local.get(['style','fast','eco','releaseHint']).then(({style,fast:f,eco:e,releaseHint})=>{
+    releaseLabel(releaseHint);
     if(done)return;
     if(style){prefs={...prefs,...style};layout()}
     fast=f===true;eco=!fast&&e!==false;

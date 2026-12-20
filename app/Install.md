@@ -34,6 +34,8 @@ Click × to stop listening. Switching tabs does not stop a playing session. The 
 
 ## Updates
 
+Public releases can check GitHub for a newer stable release while idle at browser startup, after installation or when Options opens. Automatic checks are limited to one per 24 hours. GitHub receives a request for the public release metadata. Video, captions and browser history stay local. **新** on the icon means there is a new version. Right-click the icon, open Options and use **忽略此版** to skip it, or clear **新版本提醒** to disable automated checks. **检查更新** checks immediately when idle. Installation remains manual. The offline package skips these requests.
+
 Close the player and stop captions. In public releases, run Update.command or Update.cmd in **app**, check the publisher and version, and type Y to apply. The updater contacts GitHub on demand. Reload the extension on its management page. Check both versions in Options. If they differ, **重新加载扩展** reloads installed files when the local package matches the service. You can also explicitly open `chrome-extension://ccmoabknaggkdaekphicedipnolfafkj/help.html#reload` after closing captions to request that same local reload. No update is downloaded.
 
 For a trusted offline archive or a first migration, unpack the new release separately. From its **app** folder run `python3.11 -IB update.py --archive "/path/to/LiveSubtitleTranslator.zip" --target "/path/to/old/app"`. Substitute the real paths, including the old folder name 应用 if applicable. On Windows use `py -3.11` in place of `python3.11`. Keep using the original installed folder. To restore the previous application files, run `python3.11 -IB update.py --rollback` there and reload the extension. If the installer reports changed dependencies or permissions, follow the release notes before proceeding.
@@ -65,6 +67,8 @@ Check that Ollama is available, the folder has not moved and the selected browse
 **节省资源。** 已有中文 SRT 或 VTT 就和视频一起拖进来，两套模型都不用。日文字幕只翻译文字。建议使用 UTF-8，文件名可用 .ja.srt 或 .zh-CN.srt，判断错误时点「改作日文翻译」或「改作中文原文」。点「改用听译」可重新听声音。压进画面的字幕无法单独读取。内存紧张时建议原速、单视频和「低耗」。对白难听清时试「稳句」，允许更多补听。「抢先」会提前显示可能修改的预览。三种模式使用相同主模型。
 
 **阅读和保存。** 鼠标移到画面右上角调字号和位置。点 ⓘ 看上屏耗时。点「回看」暂停并查看最近 80 句，点一句返回原处。「保存 SRT」可将本次已收录的最多 2500 句存到下载目录，未看的部分不会自动生成。关闭或换视频会清空回看。点 × 停止听译，切换标签页不会自动停止。暂停约五分钟或播完约十一秒会自动停止。本机状态文件记录耗时和事件计数，扩展记住显示偏好。外部启动的 Ollama 不受插件控制。
+
+**版本提醒**　公开发行版在安装、启动浏览器或打开选项时检查 GitHub 正式发行版。仅空闲时检查，自动查询每 24 小时最多一次。视频、字幕和浏览记录留在本机。图标显示“新”时，右键打开选项，可查看详情、忽略本版、手动检查或取消“新版本提醒”。不会自动安装，离线包不查询。
 
 **更新和移除。** 关闭听译后运行 app 里的 Update.command 或 Update.cmd，核对来源和版本后按 Y。回到扩展管理页重新加载，检查两个版本。离线升级需从新版 app 目录执行上方 [Updates](#updates) 的命令，target 指向旧安装里的 app 或「应用」。连接失败先检查 Ollama 和安装路径，再按 [Connection help](#connection-help) 检查。卸载时先移除浏览器扩展，再运行对应的 remove 命令。其他程序可能共用模型，请保留共用文件。
 

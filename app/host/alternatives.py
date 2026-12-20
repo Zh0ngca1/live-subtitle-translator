@@ -42,5 +42,7 @@ class Alternatives:
         if (supported and margin<=1.5) or (paired and margin<=2.1):
             j['lexical_kept']=True
             return head+word
+        if j.get('lead',0)>0 and margin<=2.1 and len(head)>=4:
+            j['pending_noun']=word
         self.pending=(j['gen'],j['key'],j['end'],head,source,group,word)
         return text

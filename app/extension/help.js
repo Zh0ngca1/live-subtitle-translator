@@ -158,6 +158,13 @@ class FileWindow {
     clearTimeout(this.timer);if(this.enabled)this.run();
   }
   cue(m){
+    if(m.amend){
+      if(this.closed||m.fileGen!==this.g||!m.text||m.partial)return;
+      const entry=this.pending.find(c=>c.key===m.key&&c.gen===m.gen&&c.end===m.end);
+      if(entry){if(!entry.corrected){entry.text=m.text;entry.corrected=true}}
+      else if(m.key<=this.last)this.display(m);
+      return;
+    }
     if(this.closed||m.fileGen!==this.g||m.partial||m.key<=this.last||!Number.isFinite(m.begin)||!Number.isFinite(m.end))return;
     if(this.pending.length>=24)return this.fail();
     this.last=m.key;this.pending.push(m);this.flush();
@@ -224,6 +231,39 @@ const update=()=>{
   $('useAudio').hidden=$('swapLang').hidden=!track?.cues?.length;
   $('swapLang').textContent=track?.language==='ja'?'改作中文原文':'改作日文翻译';
 };
+async function releaseUI(manual=false,refreshOnly=false){
+  const status=$('releaseStatus');
+  const check=$('releaseCheck');
+  check.disabled=true;
+  if(manual)status.textContent='正在查询…';
+  try{
+    const msg=await chrome.runtime.sendMessage({to:'releases',manual,refreshOnly});
+    const {releaseInfo:r,releaseHint:tag,releaseOff}=await chrome.storage.local.get(['releaseInfo','releaseHint','releaseOff']);
+    $('allowCheck').checked=!releaseOff;
+    status.textContent=manual?msg||'':(releaseOff?'已关闭自动提醒':'');
+    const shown=manual&&msg?.startsWith('有新版 ')?r?.tag:tag;
+    const visible=Boolean(r?.channel&&r.installed===ext&&shown&&r.tag===shown&&(!releaseOff||manual));
+    $('releaseBox').hidden=!visible;
+    if(visible){
+      $('releaseName').textContent='有新版 · 随声字幕 '+shown;
+      $('releaseLink').href='https://github.com/'+r.channel+'/releases/tag/v'+shown;
+      $('ignoreRelease').onclick=async()=>{
+        await chrome.storage.local.set({skipRelease:shown});
+        await releaseUI(false,true);
+      };
+    }
+  }catch{status.textContent='稍后再试'}
+  finally{check.disabled=false}
+}
+$('allowCheck').onchange=async()=>{
+  const enabled=$('allowCheck').checked;
+  await chrome.storage.local.set({releaseOff:!enabled});
+  await releaseUI(false,!enabled);
+};
+$('releaseCheck').onclick=async()=>{
+  await chrome.storage.local.remove('skipRelease');
+  await releaseUI(true);
+};
 async function check(){
   const box=$('version');
   $('retry').hidden=true;$('retry').textContent='重新连接';$('retry').onclick=check;
@@ -232,6 +272,8 @@ async function check(){
     const m=await chrome.runtime.sendNativeMessage('local.suisheng.captions',{type:'init',check:true});
     if(m.type!=='connected')throw Error();
     const matches=ext===m.version;
+    $('releaseOptions').hidden=!(matches&&m.channel);
+    if(matches&&m.channel)releaseUI();
     document.title='随声字幕 '+ext+(matches?' · 已连接':' · 本机服务 '+m.version+' · 版本不一致');
     box.className=matches?'ok':'error';$('retry').hidden=matches;
     box.textContent='扩展 '+ext+' · 本机服务 '+(m.version||'版本未知')+(matches?' · 已连接':' · 版本不一致，请在应用管理中重新加载随声字幕');

@@ -1,6 +1,6 @@
 """Length-prefixed native messaging endpoint. No HTTP listener or transcript files."""
 import os, pathlib, struct, sys, json, time, threading, statistics, collections
-VERSION='1.22.0'
+VERSION='1.23.0'
 if sys.platform=='win32':
     import msvcrt
     for stream in (sys.stdin,sys.stdout):
@@ -135,13 +135,52 @@ class Warmup:
             self.notified=now
         return 'skip' if msg.get('type')=='pcm' else 'pass'
 
+def release_channel():
+    """An offline distribution has no publisher. Never accept a URL from a page."""
+    import re
+    try:
+        path=ROOT.parent/'channel.json'
+        if not path.is_file() or path.is_symlink() or path.stat().st_size>512:return ''
+        repo=json.loads(path.read_bytes())['repository']
+        if isinstance(repo,str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}',repo):return repo
+    except (OSError,KeyError,ValueError,TypeError):pass
+    return ''
+
+def latest_release(repo):
+    import re,urllib.request,ssl
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args):return None
+    if not repo:return ''
+    url='https://api.github.com/repos/'+repo+'/releases/latest'
+    ctx=ssl.create_default_context()
+    if sys.platform=='darwin' and pathlib.Path('/etc/ssl/cert.pem').is_file():
+        ctx.load_verify_locations('/etc/ssl/cert.pem')
+    client=urllib.request.build_opener(NoRedirect,urllib.request.HTTPSHandler(context=ctx))
+    request=urllib.request.Request(url,headers={'User-Agent':'LiveSubtitleTranslator-Update'})
+    with client.open(request,timeout=5) as response:
+        raw=response.read(524289)
+    if len(raw)>524288:return ''
+    data=json.loads(raw)
+    tag=data['tag_name']
+    if data['draft'] or data['prerelease'] or not re.fullmatch(r'v(?:0|[1-9][0-9]{0,4})(?:[.](?:0|[1-9][0-9]{0,4})){2}',tag):return ''
+    url='https://github.com/'+repo+'/releases/download/'+tag+'/LiveSubtitleTranslator.zip'
+    if any(a.get('browser_download_url')==url and 0<a.get('size',0)<=12*1024*1024 and
+           re.fullmatch('sha256:[0-9a-f]{64}',a.get('digest') or '') for a in data['assets']):
+        return tag[1:]
+    return ''
+
 def run():
     config=json.loads((ROOT/'local.suisheng.captions.json').read_text(encoding='utf-8'))
     if len(sys.argv)<2 or sys.argv[1] not in config['allowed_origins']:return
     hello=recv()
     if not hello or hello.get('type')!='init':return
     if hello.get('check'):
-        send({'type':'connected','version':VERSION})
+        channel=release_channel()
+        msg=dict(type='connected',version=VERSION,channel=channel)
+        if channel and hello.get('release') is True:
+            try:msg['available']=latest_release(channel)
+            except Exception:msg['available']=''
+        send(msg)
         return
     engine=worker=warm=None
     report=ROOT/'active-stats.json'

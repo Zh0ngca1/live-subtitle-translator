@@ -227,6 +227,7 @@ def pending_form(text):
 
 def next_part(job,line,other,nxt):
     if (not nxt or other['kind']!='asr' or job['gen']!=other['gen'] or job['key']+1!=other['key']
+            or job.get('timeline')!=other.get('timeline')
             or any(other.get(k) for k in ('weak_turn','partial','gap','rescue','cancelled','masked','confirmed_method'))
             or not -.085<=other['begin']-job['end']<.58 or other['end']<=job['end']
             or other['end']-job['end']>2.6 or not other.get('lead')):return ''
@@ -241,6 +242,8 @@ class ReadyTurn:
     _none=object()
     def __init__(self,engine):
         self.engine=engine
+        from continuity import Reconsider
+        self.review=Reconsider(engine)
         self.pending=self._none
     def get(self):
         import queue,time
@@ -249,11 +252,16 @@ class ReadyTurn:
         self.pending=self._none
         if item is None:return
         j,line,t,r=item
+        self.review.check(j,line)
         if (not j.get('lead') or not (consider(line) or pending_form(line) and
                 not re.search('^(?:そろそろ|[い行イ]けなかった|[い行イ]けないから|どうしても)',line)) or j['gen']!=e.generation or j['kind']!='asr'
             or any(j.get(k) for k in ('partial','weak_turn','gap','rescue','cancelled','confirmed_method','extended'))):return item
         # Aim for the first spoken syllable, not the acoustic pre-roll.
         deadline=min(time.monotonic()+2.15,j['submitted']+j['lead']-(j['end']-j.get('onset_at',j['begin']))-.85)
+        # Give complete ambiguous verbs a short opportunity to see an already
+        # queued reply. Do not wait seconds merely to settle a lexical sense.
+        if not _STEM.search(line) and not _EDGE.search(line) and not re.fullmatch('[一-鿿]',line) and '言' not in line:
+            deadline=min(deadline,time.monotonic()+.16)
         start=time.monotonic()
         while not e.stopping and j['gen']==e.generation:
             left=deadline-time.monotonic()

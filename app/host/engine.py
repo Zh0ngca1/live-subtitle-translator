@@ -650,6 +650,9 @@ class Engine:
         # Keep only the generation and media time of the last clear cue.
         scene=None
         context=Continuity()
+        from continuity import SenseMemory,neutral_title,register
+        senses=SenseMemory()
+        last_route=None
         covered=None
         preview=None
         while not self.stopping:
@@ -677,6 +680,12 @@ class Engine:
                 wait=max(0.,after_asr-job['submitted']-asr-job.get('planning',0)-job.get('audio_wait',0))
                 from domain import bind
                 job,ja=bind(self,upcoming,job,ja)
+                route=(g,job.get('timeline'),bool(job.get('web')),job['kind'])
+                if route!=last_route:
+                    context.clear()
+                    senses.clear()
+                    scene=None
+                    last_route=route
                 prior=context.history(job,ja)
                 sense=topic(ja) if job['kind']=='asr' else 0
                 active=bool(scene and scene[0]==g and 0<=job['end']-scene[1]<=10
@@ -703,7 +712,19 @@ class Engine:
                 special=None
                 if job['kind']=='asr' and not job['partial']:
                     from domain import resolve
-                    special=resolve(self,job,ja,prior)
+                    from continuity import families,counter,literal,_GO_FORMS,short_default
+                    prior_ja=prior[0] if prior else ''
+                    later=job.get('next_ja','')
+                    detail=senses.infer(job,ja,prior_ja,later)
+                    if job.get('travel_context'):
+                        special=self.translator.translate(ja,(),12)
+                    else:
+                        special=detail or resolve(self,job,ja,prior) or short_default(ja,prior_ja,later)
+                    if not special and job.get('sense_term'):
+                        term=job['sense_term']
+                        special=self.translator.translate(ja,((term,_GO_FORMS[term]),),12)
+                        self.counters['embedded_sense']=self.counters.get('embedded_sense',0)+1
+                    if detail:self.counters['context_frame']=self.counters.get('context_frame',0)+1
                 if special:
                     zh=special
                 elif preview and preview[:3]==(g,job['key'],ja):
@@ -720,7 +741,11 @@ class Engine:
                 if zh and job['kind']=='asr':
                     # Collapse adjacent repeated nouns, never repeated verbs or denials.
                     from domain import unique_term
-                    zh=unique_term(ja,zh)
+                    zh=register(ja,neutral_title(ja,unique_term(ja,zh)))
+                    if not job.get('partial') and job.get('next_ja'):
+                        indices=families(ja,zh)
+                        if indices and counter(indices,job['next_ja']):
+                            zh=literal(self,ja,indices,job['next_ja'],zh) or zh
                 if not zh:
                     if not job['partial']:
                         context.clear()
@@ -741,11 +766,15 @@ class Engine:
                 finish=time.monotonic()
                 self.last_eval=asr+finish-after_asr
                 if job['kind']=='asr' and not job['partial']:self.budget.record(self.last_eval+wait)
-                self.send(dict(type='cue',gen=g,kind=job['kind'],key=job['key'],partial=job['partial'],
+                message=dict(type='cue',gen=g,kind=job['kind'],key=job['key'],partial=job['partial'],
                    web=bool(job.get('web')),onset=round(min(job['end'],max(job['begin'],job.get('onset_at',job['begin']))),3),
                    begin=round(job['begin'],3),end=round(job['end'],3),text=zh,
-                   queue=round(wait,3),asr=round(asr,3),tr=round(finish-after_asr,3),drops=self.dropped))
+                   queue=round(wait,3),asr=round(asr,3),tr=round(finish-after_asr,3),drops=self.dropped)
+                self.send(message)
+                if not job.get('partial'):upcoming.review.remember(job,ja,zh,message)
             except Exception:
+                senses.clear()
+                upcoming.review.pending=None
                 context.clear()
                 preview=None
                 self.counters['fail']+=1

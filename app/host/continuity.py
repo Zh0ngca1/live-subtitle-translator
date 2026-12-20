@@ -196,3 +196,228 @@ def canonical_name(s):
     suffix='ちゃん' if s.endswith('ちゃん') else 'くん'
     body=s[:-len(suffix)]
     return ''.join(chr(ord(c)+96) if 'ぁ'<=c<='ん' else c for c in body)+suffix
+
+# Short-lived semantic clues for speech. Only the current and one immediately
+# preceding cue can be amended. Never retain audio or use a previous translation
+# as a source-side clue.
+_TRIP=re.compile(r'出張|旅行|出発|乗り場|改札|空港|新幹線|電車|バス停|タクシー|搭乗|見送り|片道|待ち合わせ|終電|目的地|到着|帰省|出勤|登校|出かけ|駅(?:に|へ|まで|で|から)|迎えに')
+_SAY=re.compile(r'何て|何を|(?:と|って)言|伝言|説明|発言|質問|相談|返事|セリフ|台詞|秘密|本音|話し|教え|発音|聞いて|名前')
+_MOTION=re.compile(r'(?:行っ(?:た|て(?:い)?る|てた|ていた|ちゃった|てしまった)|行きそう|行く)(?!き|らっしゃ|な[いか])')
+_EXPLICIT=re.compile(r'セックス|絶頂|射精|中出し|オーガズム|膣|性器|陰茎|愛撫|勃起|前戯|性行為|アナル|クリトリス|ペニス|チンポ|乳首|避妊|精液|イ[っくき]')
+_RESET_TOPIC=re.compile(r'翌日|後日|ところで|それはそうと|話を変|場面|もしもし|その後|それからは|[「」『』<>｜〖〗]')
+_EXCLUDED=re.compile(r'へ行|に行|まで行|行ってき|行って来|行ってみ|行ってお|行ってら|行っていら|にいく|先に|学校|仕事|用事|駅|友達|明日|お店|病院|トイレ|家に|会社|帰[ろっる]|買い|遊び|どこ|場所|会議|映画|進行|銀行|様子|予定|歩い|移動|散歩|時刻|信号|信仰|食べ|わけ|なかった|ない|だめ|禁止|じゃな|ません|やめ|なく|ずに|べき|通っ|運動|体育')
+_DONE=re.compile(r'もう|すでに|既に|何回|何度|とっく|一度|一緒に|今にも|さっき|まだ|今ので|何遍|先ほど|二度|すぐ')
+_GO_FORMS={'行った':'高潮了','行ってる':'高潮了','行っている':'高潮了','行ってた':'高潮了',
+           '行っていた':'高潮了','行きそう':'快高潮了','行っちゃった':'高潮了','行ってしまった':'高潮了','行く':'高潮'}
+# A later turn must invalidate the *same* sense. A general topic change,
+# or a different speaker's unrelated errand, cannot correct a previous line.
+_FAMILIES=tuple((re.compile(a),re.compile(b),re.compile(c)) for a,b,c in (
+    (r'行[くかきけっ]|いっ[たて]|いく|来る',r'高潮|绝顶|快射|射了|射吧',r'(?:駅|空港|学校|会社|店|公園|家|病院|トイレ|会場|ホテル|職場|バス停|目的地)(?:へ|に|まで|から|だ|$)|(?:電車|バス|飛行機|車|タクシー|新幹線)(?:で|に)|着いた|到着|出発|乗り遅れ'),
+    (r'ゴム|ごむ',r'套|避孕',r'髪|ヘア|輪ゴム|消しゴム|手袋|タイヤ|文房具|自転車|パッキン|ゴムひも'),
+    (r'生で|ナマ|なま|生じゃ',r'套|避孕',r'刺身|食材|卵|野菜|肉を|焼い|煮て|加熱|魚|食べ|ビール|放送|配信|ライブ|演奏|中継'),
+    (r'出[しすさ]|だして',r'射|精液',r'荷物|ごみ|ゴミ|書類|課題|手紙|商品|箱|財布|写真|お金|冷蔵庫|洗濯物|資料|郵便'),
+    (r'入れ|挿[しす]|抜[いく]|はめ',r'插|拔|抽|撸|做爱|释放',r'電源|プラグを抜|コンセント|カード|針|歯|本棚|財布|書類|荷物|箱|鍵|電池|指輪|部品|手袋'),
+    (r'濡れ|ぬれ',r'湿|湿透',r'雨|水道|洗濯|タオル|傘|天気'),
+    (r'気持ち|きもち|感じ',r'舒服|快感',r'気分|機嫌|気持ちの問題|感情|心理|心境|失恋'),
+    (r'写生|しゃせい',r'射精|内射',r'絵|美術|スケッチ|鉛筆|風景|画家|デッサン|キャンバス|描く'),
+    (r'立[っつ]|た[っつ]',r'勃起|硬了',r'立ち上が|椅子|席を|座って|行列|立ったまま'),
+))
+def families(s,zh):
+    if not s or not zh or _EXPLICIT.search(s) or _RESET_TOPIC.search(s):return ()
+    return tuple(i for i,(src,out,_) in enumerate(_FAMILIES) if src.search(s) and out.search(zh))
+
+def counter(indices,nxt):
+    if not nxt or len(nxt)>32 or not safe(nxt) or _EXPLICIT.search(nxt) or _RESET_TOPIC.search(nxt):return False
+    if re.search('(?:けど|なら|たら|じゃない|ではない|行かない|行ってない|言うな|行くな)|^(?:それで|次は|でも|明日|今度|僕は|私は|俺は|彼は|彼女は|さて|じゃあ)',nxt):return False
+    return any(_FAMILIES[i][2].search(nxt) for i in indices)
+
+# A passive relative clause split before its governing predicate can otherwise
+# generate a fictitious predicate. Preserve the site, count and time separately.
+_TIME={'今朝':'今早','朝':'早上','昼':'白天','夜':'晚上','昨夜':'昨晚','夕方':'傍晚','朝方':'清晨','昨日':'昨天','今日':'今天','さっき':'刚才','毎晩':'每晚','今夜':'今晚'}
+_NUM={'何度も':'好几次','何回も':'好几次','何度となく':'很多次','一度':'一次','二度':'两次','三度':'三次','一回':'一次','二回':'两次','三回':'三次','繰り返し':'好几次'}
+_SITE={'口':'嘴','口の中':'嘴里','舌':'舌头','頬':'脸颊','顔':'脸','胸':'胸口','乳首':'乳头','お尻':'屁股','背中':'后背','手':'手','唇':'嘴唇','首':'脖子','膣':'阴道','お腹':'肚子'}
+_PASSIVE={'触られた':'摸','触れられた':'碰','撫でられた':'抚摸','キスされた':'亲','舐められた':'舔','なめられた':'舔','噛まれた':'咬','揉まれた':'揉','射精された':'射精','写生された':'射精'}
+def _opt(d):return '('+'|'.join(sorted(d,key=len,reverse=True))+')'
+_NOMINAL=re.compile('(?:'+_opt(_TIME)+'(?:には|は|に|も)?、?)?'+_opt(_NUM)+'?'+_opt(_PASSIVE)+_opt(_SITE)+'で[、…]?')
+def passive(s,physical,prev):
+    m=_NOMINAL.fullmatch(s)
+    if not m:return
+    when,num,verb,site=m.groups()
+    if verb=='写生された':
+        from spoken_context import _ART
+        if not physical or _ART.search(prev+s):return
+    act=_PASSIVE[verb];place=_SITE[site]
+    if act=='射精':
+        if site in ('口','口の中','膣'):place=place.removesuffix('里')+'里'
+        else:place+='上'
+        act='射'
+    return _TIME.get(when,'')+place+'被'+act+'了'+_NUM.get(num,'')+'……'
+
+class SenseMemory:
+    """Store topic times, never names, genders or translated dialogue."""
+    def __init__(self):
+        self.last=None
+        self.signals={}
+    def clear(self):
+        self.__init__()
+    def infer(self,j,s,prev,nxt):
+        from domain import ordinary
+        g,t,k=j['gen'],j['end'],j['key']
+        ident=(g,j.get('timeline'),bool(j.get('web')))
+        if self.last:
+            route,end,key=self.last
+            if route!=ident or not 0<t-end<=7 or not 1<=k-key<=2:self.clear()
+        if not safe(s) or _RESET_TOPIC.search(s) or j.get('gap') or j.get('weak_turn'):
+            self.clear()
+            return
+        self.last=ident,t,k
+        def recent(name,d=18):
+            tt,kk=self.signals.get(name,(-1e6,-999))
+            return t-tt<=d and 0<k-kk<=6
+        def note(name):self.signals[name]=(t,k)
+        if _TRIP.search(s):
+            self.signals.clear();note('trip')
+        if _SAY.search(s):note('say')
+        if _EXPLICIT.search(s):
+            self.signals.pop('trip',None);note('body')
+        if re.search('(?:体|腰|胸|舌|唇|口|指|股|尻|脚|足|肌)(?:を|が|で|に)|(?:舐め|なめ|触ら|キスさ)れた',s):note('touch')
+        physical=recent('body') or recent('touch',6) or bool(j.get('domain_live'))
+        out=passive(s,physical,prev)
+        if out:return out
+        if not recent('trip') and not ordinary(s) and not _SAY.search(s) and re.search(r'(?:イ|行|い)(?:けない|けそう|きそう|っちゃう)',s) and (physical or re.search('快感|気持ち|体|愛し|感じ|抱[かい]|刺激',prev)):note('reaction')
+        if _TRIP.search(s) and _MOTION.search(s):j['travel_context']=True
+        if _EXPLICIT.search(s) or _SAY.search(s) or _TRIP.search(s):return
+        # A clipped farewell can share the exact pronunciation of "say".
+        # Never overwrite a quoted utterance, a destination or an explicit object.
+        if recent('trip') and not recent('say',9) and not _SAY.search(prev+nxt):
+            v=re.fullmatch(r'(?:どうぞ|どうか|気をつけて|気にせず|元気で|安心して|心配せず|遠慮せず|無事に|元気に|そのまま)(?:言|行)って(?:く|き|らっしゃい|きて|くれ|おいで)[ねよ]?',s)
+            if v and (j.get('unclear_end') or 'らっしゃい' in s or 'きて' in s):
+                return {'気をつけて':'路上小心','元気で':'保重','元気に':'一路顺风','無事に':'一路平安','どうぞ':'请走吧','どうか':'请走吧','そのまま':'直接去吧','遠慮せず':'尽管去吧'}.get(re.split('[言行]って',s)[0],'放心去吧')
+        if recent('trip') and _MOTION.search(s):
+            j['travel_context']=True
+        # Adverbs ending in に are not destination particles.
+        scan=re.sub('(?:とっく|すで|既|一緒|今|本当)に(?=行)','もう',s)
+        if recent('trip') or recent('say',5) or ordinary(scan) or _EXCLUDED.search(scan) or _SAY.search(prev):return
+        # Bound the scope to one finite predicate. Keep the actual actor,
+        # modifier and mood intact when sending it to the normal MT pass.
+        if (_DONE.search(s) or physical) and len(_MOTION.findall(s))==1 and not re.search('(?<![もど])のに行|[へにをでと]行|を行っ|行ったり|行ったら|行っと|行っていて|行っていたら|行くなら|行くかどうか|行くため|行くらしい|行くという|行くつもり|行くって|行くこと|行くよう|行くべき|行っちゃだめ|行ってる間|行く先|行く道|行く場所|行く時|行く人|行く前|行く予定|行く日|行く途中|[。！？].+',scan):
+            if not (ordinary(prev) or ordinary(nxt) or _TRIP.search(prev+nxt) or _SAY.search(nxt)):
+                j['sense_term']=_MOTION.search(s)[0]
+        # An isolated intransitive exclamation immediately following an
+        # established bodily response, not a person arriving.
+        if re.fullmatch(r'(?:来る|くる){1,3}[ぞよっ!！]?',s) and recent('reaction',4) and not ordinary(nxt):
+            return '要高潮了'
+
+class Reconsider:
+    """A single deferred decision. A cue keeps its original key and times."""
+    def __init__(self,engine):
+        self.engine=engine
+        self.pending=None
+    def remember(self,j,s,zh,msg):
+        self.pending=None
+        if (not zh or not s or len(s)>48 or j['kind']!='asr' or j.get('partial') or
+            any(j.get(x) for x in ('confirmed_method','gap','weak_turn','rescue','cancelled','union','next_ja'))):return
+        inds=families(s,zh)
+        alt=j.get('pending_noun')
+        if inds or alt:self.pending=(j.get('timeline'),s,inds,alt,msg)
+    def check(self,j,nxt):
+        old,self.pending=self.pending,None
+        if not old or not nxt or not safe(nxt) or j.get('partial') or j.get('kind')!='asr':return
+        tl,s,inds,alt,m=old
+        e=self.engine
+        if (j['gen']!=m['gen'] or e.generation!=j['gen'] or tl!=j.get('timeline')
+            or j['key']!=m['key']+1 or not -.35<=j['begin']-m['end']<=1.1
+            or not 0<j['end']-m['end']<=3.6 or e.stopping
+            or any(j.get(k) for k in ('rescue','gap','cancelled','weak_turn','confirmed_method'))):return
+        try:
+            if alt and j.get('lexical_kept') and len(s)>=6 and s[:-2]==nxt[:-2]:
+                from alternatives import _LEX
+                # The first word must be acoustically supported on its own.
+                # Never copy the next turn's predicate or the next noun.
+                if not _LEX.get(alt) or alt==nxt[-2:] or _LEX[alt]!=_LEX.get(nxt[-2:]):return
+                changed=e.translator.run(s[:-2]+alt,None,timeout=.85,speech=True)
+                reason='noun'
+            elif inds and counter(inds,nxt) and not j.get('masked'):
+                changed=literal(e,s,inds,nxt,m['text'])
+                reason='sense'
+            else:return
+            if e.stopping or j['gen']!=e.generation or not changed or changed==m['text']:return
+            e.send(dict(m,text=changed,amend=True))
+            name='adjusted_'+reason
+            e.counters[name]=e.counters.get(name,0)+1
+        except Exception:
+            # Failure of optional review must never drop the next turn.
+            e.counters['review_failed']=e.counters.get('review_failed',0)+1
+
+def literal(e,s,indices,nxt='',old=''):
+    from contextual import polarity_problem
+    if not indices or len(s)>48:return
+    # For a single predicate retain the actor, request, polarity and aspect.
+    # Avoid a second model call for short turns, particularly on a cold host.
+    from domain import _VERB
+    motion=_VERB.fullmatch(s.rstrip('。！!？?')) if 0 in indices else None
+    if motion and motion['stem']=='行' and not motion['by'] and old.count('高潮')==1:
+        return old.replace('高潮','走' if motion['form'].startswith(('った','く','っちゃ','って')) else '去')
+    if 1 in indices and re.search('髪|ヘア',nxt):
+        if '避孕套' in old:return old.replace('避孕套','发圈').replace('戴上发圈','扎上发圈')
+        s=s.replace('ゴム','ヘアゴム')
+    if 2 in indices:
+        meaning='直播' if re.search('放送|配信|ライブ|演奏|中継',nxt) else '生吃'
+        if '不戴套' in old:return old.replace('不戴套',meaning)
+    if 3 in indices:
+        if '内射' in old and not re.search('了|过|吗',old):return old.replace('内射','放到里面')
+        if '射在外面' in old:return old.replace('射在外面','拿到外面')
+    if 4 in indices:
+        if '拔出来' in old and '撸' not in old:return
+        if '插进去' in old:return old.replace('插进去','放进去')
+    if 5 in indices and '湿' in old and not re.search('下面|私处|那里|小穴',old):return
+    if 6 in indices and '舒服' in old:
+        if re.fullmatch(r'気持ち(?:が|は)?(?:よく|良く)ない[よね。！!?？]?',s):
+            return '心情不好'+('吗？' if s.endswith(('?','？')) else '')
+        return
+    if 8 in indices and '硬了' in old:return old.replace('硬了','站着')
+    # Use the ordinary translator for longer sentences. Never append the
+    # later sentence to the replacement or spend time on an extra ASR pass.
+    z=e.translator.translate(s,(),.85)
+    if not z or polarity_problem(s,z) or re.search('高潮|绝顶|射精|内射|避孕|做爱|精液|勃起',z):return
+    if 0 in indices and not re.search('去|走|出发|到|离开|来',z):return
+    if re.search('ないで|するな|出すな|しない|てない|ていない|なかった|ません',s) and not re.search('不|没|别|禁止|勿',z):return
+    if s.endswith(('？','?')) and not re.search('[？?吗呢]',z):return
+    return z
+
+def neutral_title(src,zh):
+    # さん alone does not specify gender. Do not affect an explicit role.
+    if ('さん' not in src or src.count('さん')!=1 or
+        re.search('奥さん|お[父母兄姉爺婆客医]|父さん|母さん|じさん|ばさん|先生|様|男性|女性|旦那|彼女|お嬢|社長|夫人|医者|看護|店員|運転手|皆さん|みなさん|[「」]',src)):return zh
+    m=re.search(r'([一-鿿々]{2,4})さん',src)
+    if not m or m[1] not in zh:return zh
+    return re.sub('('+m[1]+')(?:先生|小姐|女士)(?!们)',r'\1',zh,count=1)
+
+# Speech only. A missing location stays missing. Do not apply to explicit
+# objects, complex negation, uncertain modality or text tracks.
+_FREE_VERBS={'入れて':'插进去','挿れて':'插进去','抜いて':'拔出来','はめて':'做吧','ハメて':'做吧',
+             '入れないで':'别插进去','抜かないで':'别拔出来','入れた':'插进去了','抜いた':'拔出来了',
+             '濡れた':'湿了','濡れてる':'湿了','立ってる':'硬了','勃ってる':'硬了'}
+_FREE=re.compile('(もう|まだ|早く|ゆっくり|お願い|もっと)?'+_opt(_FREE_VERBS)+'(ね|よ|の|ください)?([。！!？?]?)')
+def short_default(s,prev,nxt):
+    from domain import ordinary
+    m=_FREE.fullmatch(s)
+    if not m or any(ordinary(v) or _RESET_TOPIC.search(v) for v in (prev,nxt)):return
+    if any(a.search(s) and (c.search(prev) or c.search(nxt)) for a,b,c in _FAMILIES):return
+    prefix,stem,tail,punct=m.groups()
+    if prefix in ('まだ','もっと') or tail=='の' and stem.endswith('て'):return
+    q=tail=='の' or punct in ('？','?')
+    if q and stem.endswith(('て','で')):return
+    request=stem.endswith(('て','で'))
+    if not request and (prefix in ('早く','お願い','ゆっくり') or tail=='ください'):return
+    return ({'早く':'快','ゆっくり':'慢慢','お願い':'拜托，','もう':'已经' if not request else ''}.get(prefix,'请' if tail=='ください' else '')+
+            _FREE_VERBS[stem]+('吗？' if q else ''))
+
+def register(s,zh):
+    # Keep the neutral form in clinical speech, compounds and mixed registers.
+    if not zh or re.search('医学|病院|医師|診察|陰茎|ペニス|手術|治療|検査|解剖|説明|言葉|用語|「|」',s):return zh
+    if re.search(r'(?:チンポ|ちんぽ)(?![ァ-ヺー])',s):
+        zh=re.sub('阴茎(?!癌|炎|疾病|包皮|损伤)','肉棒',zh)
+    if re.search(r'(?:マンコ|まんこ)(?![ァ-ヺー])',s) and not re.search('膣|腟|陰部|子宮',s):
+        zh=re.sub('阴道(?!炎|口|壁|疾病|出血)','小穴',zh)
+    return zh

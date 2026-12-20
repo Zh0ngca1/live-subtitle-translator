@@ -83,7 +83,7 @@ html[lang=en] #player{align-self:center}
 <main>
 <section class="hero">
 <div>
-<div class="mini">Japanese audio → Chinese subtitles　·　随声字幕　/　1.22.0</div>
+<div class="mini">Japanese audio → Chinese subtitles　·　随声字幕　/　1.23.0</div>
 <h1>看日语视频，<br>跟上每句对白。</h1>
 <p>让日语对白变成简体中文字幕。长句多留一会儿，没看清的地方，点「回看」就能再听一遍。</p>
 <div class="buttons"><button id="try" class="primary">▶　试听示例 · 18 秒</button><a href="#install" data-open="install" class="btn">我想用在自己的视频上</a></div>
@@ -157,7 +157,7 @@ html[lang=en] #player{align-self:center}
 <p>支持 Apple 芯片的 Mac（macOS 14 起），可用 115、Chrome 或 Edge。Windows x64 目前为预览版，可用 Chrome 或 Edge，尚待实机验证。详细步骤和移除方法见 app 里的 Install.md。</p>
 </details>
 <details><summary>以后怎么更新？</summary>
-<p>离线包可向原分享者获取新版。公开发行版请先结束听译，打开 app 里的 Update.command（Mac）或 Update.cmd（Windows）。确认后会同时更新扩展和听译程序。回到浏览器的扩展管理页，点随声字幕的重新加载即可。原来的模型和设置都能继续用。检查更新时才连接 GitHub。</p></details>
+<p>离线包可向原分享者获取新版。公开发行版请先结束听译，打开 app 里的 Update.command（Mac）或 Update.cmd（Windows）。确认后会同时更新扩展和听译程序。回到浏览器的扩展管理页，点随声字幕的重新加载即可。原来的模型和设置都能继续用。公开发行版每天最多自动检查一次 GitHub 版本。右键扩展图标打开选项可以关闭提醒。</p></details>
 <details><summary>听译能跟上吗？</summary>
 <p>理想状态是说完一句，大约一秒就能看到中文，前一句还没读完，下一句先排在下方。默认「低耗」会等停顿再出字。鼠标移到视频右上角，点「回看」可以暂停，选一句就能跳回去。</p>
 <p>页面上的 18 秒示例用预先生成的听译结果，三句的主要意思都能传达，最后一句省略了「听说」。装好后，打开扩展选项，点「听听效果」可用自己的电脑实时听译。</p>
@@ -190,7 +190,7 @@ if(en){
  many('summary',['Set up live captions','How do I update?','What should I expect?']);
  set('#prompt','Please follow AGENTS.md to set up live Japanese-to-Chinese captions on this computer for my usual browser. Check the connection and show me how to start watching.');
  many('#install li',['Keep this folder in a permanent location. You need 64-bit Python 3.11, Ollama, internet for the first download and about 4 GB of free space.','In app, open Mac.command or Windows.cmd. Choose your browser by number.','Open your browser’s extensions page, enable Developer mode, choose Load unpacked and select app/extension. Pin 随声字幕 and open Options to check the connection.']);
- many('.faq p',['Follow the steps below, or share the following request with a local assistant.','Apple silicon with macOS 14+ supports 115, Chrome and Edge. Windows x64 with Chrome or Edge is a preview. See app/Install.md for details.','Offline copy? Get the next zip from its publisher. For a public release, stop captions, run app/Update.command or app/Update.cmd and review the version. Then reload the extension.','The default 低耗 mode waits for a pause and keeps two turns visible when needed. Open 回看 to pause and jump back to a line.','The preview uses precomputed captions. The final line loses the nuance of “I heard”. Open extension Options for a live run on this computer.','Soft or overlapping speech may be missed. Select 回看 → 保存 SRT to save the captured lines and reuse them with the same video.']);
+ many('.faq p',['Follow the steps below, or share the following request with a local assistant.','Apple silicon with macOS 14+ supports 115, Chrome and Edge. Windows x64 with Chrome or Edge is a preview. See app/Install.md for details.','Offline copy? Get the next zip from its publisher. For a public release, stop captions, run app/Update.command or app/Update.cmd and review the version. Then reload the extension. Public releases check GitHub at most once a day. Turn reminders off in Options.','The default 低耗 mode waits for a pause and keeps two turns visible when needed. Open 回看 to pause and jump back to a line.','The preview uses precomputed captions. The final line loses the nuance of “I heard”. Open extension Options for a live run on this computer.','Soft or overlapping speech may be missed. Select 回看 → 保存 SRT to save the captured lines and reuse them with the same video.']);
  set('footer span:last-child','Local playback · No account');
 }
 const everyday=[

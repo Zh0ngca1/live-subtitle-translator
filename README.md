@@ -32,7 +32,11 @@ Live captions use recent Japanese dialogue to interpret ambiguous words, denials
 
 The default **低耗** mode limits CPU threads used by the translator on Apple silicon. For normal-speed MP4 files with one supported AAC-LC audio track, **音频预读** means the app can listen a few seconds ahead. Text follows the player. Other local formats use live audio. If you upgraded from an older release, run **app/Mac.command** once to add the optional audio component.
 
+If the next line changes the meaning of an ambiguous word, the previous line can be corrected once in place. A line that has left the screen stays in the review list. Speech recognition can still miss names and quiet speech.
+
 ## Updates
+
+The public edition shows **新** on the toolbar when an update is available. Right-click the icon and choose **Options** for release details, **忽略此版** to skip one version or **新版本提醒** to turn off automatic checks. When idle, the app checks GitHub at most once every 24 hours on browser startup, installation or opening Options. No video, subtitles or browsing history are sent. It never installs updates automatically. Offline copies skip these requests.
 
 In a public release, close playback, run **app/Update.command** or **app/Update.cmd** and reload the extension when prompted. Offline copies use a [downloaded release](app/Install.md#updates). Only install code from a publisher you trust.
 
