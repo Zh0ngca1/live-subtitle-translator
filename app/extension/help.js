@@ -343,7 +343,7 @@ async function maintain(e,action){
   maintaining=true;
   $('maintenance').classList.add('busy');
   for(const k of ['repair','installUpdate','deskAbout','demo','choose'])$(k).disabled=true;
-  status.textContent=action==='update'?'正在校验新版，保留已有模型。请勿关页…':'正在检查并修复，请保留此页。只下载缺失或损坏的组件…';
+  status.textContent=action==='update'?'正在校验新版，保留已有模型。请勿关页…':'正在检查并修复，请保留此页。只补齐需要修复或更新的组件…';
   $('maintenance').scrollIntoView({block:'nearest'});
   try{
     const m=await chrome.runtime.sendNativeMessage('local.suisheng.captions',{type:'init',check:true,maintain:action});
@@ -378,6 +378,7 @@ async function check(){
     $('maintenance').hidden=!(matches&&m.managed);
     $('installUpdate').hidden=!(matches&&m.managed&&m.channel);
     if(m.repairNeeded)$('maintenanceStatus').textContent='检测到语音组件缺失或大小异常，点右侧修复。';
+    else if(m.decoderUpdate)$('maintenanceStatus').textContent='本机视频预读组件过旧，点「检查并修复」更新。仍可实时听译。';
     if(matches&&m.desktop)deskCheck(m.desktop).catch(()=>{});
     if(matches&&m.channel)releaseUI();
     document.title='随声字幕 '+ext+(matches?' · 已连接':' · 本机服务 '+m.version+' · 版本不一致');

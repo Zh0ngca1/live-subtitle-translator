@@ -42,6 +42,11 @@ def recv(bridge_start=False):
 
 # Continuous AAC-LC decoding, restricted to local audio packets.
 from fractions import Fraction
+def decoder_version():
+    from importlib.metadata import version,PackageNotFoundError
+    try:return version('av')
+    except (PackageNotFoundError,OSError,ValueError):return ''
+
 class AacTrack:
     def __init__(self,asc,rate,skip,first=0):
         import av
@@ -327,6 +332,7 @@ def run():
         managed=(ROOT.parent/'setup.py').is_file() and (ROOT.parent/'SHA256SUMS').is_file()
         msg=dict(type='connected',version=VERSION,channel=channel,desktop=desktop_status(),managed=managed)
         if managed:
+            if sys.platform=='darwin' and decoder_version()=='18.1.0':msg['decoderUpdate']=True
             try:
                 assets=json.loads((ROOT.parent/'assets.json').read_bytes())
                 msg['repairNeeded']=any((ROOT/d['file']).stat().st_size!=d['bytes'] for d in assets)
@@ -408,7 +414,7 @@ def run():
         if sys.platform=='darwin' and hello.get('localFile') and warm and warm.done.is_set():
             try:
                 import importlib.util
-                file_enabled=importlib.util.find_spec('av') is not None
+                file_enabled=importlib.util.find_spec('av') is not None and decoder_version() not in ('','18.1.0')
             except (ImportError,ValueError):pass
         send(dict(type='ready',version=VERSION,graceful=True,localFile=file_enabled))
         event('ready')

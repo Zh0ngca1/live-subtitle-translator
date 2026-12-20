@@ -5,10 +5,12 @@
 - 新增图形安装向导、一键更新和故障修复，升级时沿用已有模型。
 - 网页和桌面字幕支持拖动并记住位置，桌面端可回看最近 80 句。
 - 网页和桌面之间切换听译时，原来的取音会自动停止。
+- 更新 Mac 本机视频预读组件，旧版组件可从插件选项修复。
 
 - Added guided setup, one-click updates and repair. Updates reuse existing models.
 - Added draggable captions with saved positions and a desktop history of the last 80 lines.
 - Switching between web and desktop captions now stops the previous audio capture.
+- Updated the Mac audio decoder for local video read-ahead. Older installations can repair it from Options.
 
 ## 1.24.0
 

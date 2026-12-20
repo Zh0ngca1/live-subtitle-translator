@@ -24,7 +24,7 @@ On an Apple silicon Mac use macOS 14.2 or later with Apple Command Line Tools. I
 
 ## Local audio read-ahead on Mac
 
-Mac setup also tries to install the optional PyAV 18.1.0 audio decoder from PyPI in the private environment. On an existing installation, update first, then run **Mac.command** again and select the same browser. If the component is unavailable, real-time listening still works.
+Mac setup also tries to install the optional PyAV 18.1.1 audio decoder from PyPI in the private environment. If Options flags an older decoder after updating, choose **检查并修复** once. If the component is unavailable, real-time listening still works.
 
 **Watching on 115.** Start playback and click the extension as usual. At normal speed, compatible unencrypted streams can supply audio a few seconds early. Playback stays in sync. Seeking cancels old results immediately. Rewinding uses recent captions where available. During startup, speed changes or a buffer gap, captions use live audio. If the sound stops reaching the recognizer, the extension checks for new audio and tries to reconnect. If the icon shows **!**, click it to start a new session.
 
@@ -95,7 +95,7 @@ For a trusted offline archive or a first migration, unpack the new release separ
 
 ### 网页插件
 
-**本机视频预读**　Mac 安装程序会尝试从 PyPI 将可选的 PyAV 18.1.0 安装到应用自己的环境。旧版用户更新后再运行一次 Mac.command，选「网页」和原来的浏览器。装不上也能正常实时听译。
+**本机视频预读**　Mac 安装程序会尝试从 PyPI 将可选的 PyAV 18.1.1 安装到应用自己的环境。升级后如果插件选项提示预读组件过旧，请点一次「检查并修复」。装不上也能正常实时听译。
 
 在「低耗」模式下原速打开普通 MP4，支持单条 AAC-LC 音轨。看到「音频预读」即已生效，字幕会按画面时间出现。变速或切换模式后改用实时听译。想再试预读，恢复原速和低耗后重新开启听译即可。
 

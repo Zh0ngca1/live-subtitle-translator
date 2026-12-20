@@ -56,13 +56,13 @@ def quiet(fn,*args):
 def prepare_audio():
     """An optional wheel in the application environment. Never required for live captions."""
     if WIN:return
-    probe=[str(kit.PYTHON),'-IB','-c','import av']
+    probe=[str(kit.PYTHON),'-IB','-c','import av; assert av.__version__ != "18.1.0"']
     if subprocess.run(probe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:return
-    print('Optional local audio decoder / 正在准备本机视频预读组件 PyAV 18.1.0…',flush=True)
+    print('Optional local audio decoder / 正在准备本机视频预读组件 PyAV 18.1.1…',flush=True)
     try:
         subprocess.run([str(kit.PYTHON),'-I','-m','pip','--isolated','install','--quiet',
             '--only-binary=:all:','--no-deps','--no-cache-dir','--disable-pip-version-check',
-            '--retries','1','--timeout','15','av==18.1.0'],check=True,timeout=100,stdout=subprocess.DEVNULL)
+            '--retries','1','--timeout','15','av==18.1.1'],check=True,timeout=240,stdout=subprocess.DEVNULL)
         subprocess.run(probe,check=True,timeout=15)
     except (OSError,subprocess.SubprocessError):
         print('Real-time audio available / 预读组件暂未装好，仍可实时听译。',flush=True)
