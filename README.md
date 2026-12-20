@@ -22,7 +22,7 @@ Read **Simplified Chinese subtitles** as Japanese dialogue plays in your browser
 
 **Apple silicon Mac, macOS 14+** supports 115, Chrome, Edge and Chromium. **Windows x64** is a preview for Chrome, Edge and Chromium. Windows 115 is unsupported. Protected players, native fullscreen and embedded browsers can prevent captioning. The overlay controls and output are in Chinese.
 
-Speech and translation run locally. Setup downloads models. No microphone, account or cloud transcription is needed. Soft speech and overlapping voices can lead to missed or wrong subtitles. The model vocabulary includes adult dialogue.
+Speech and translation run locally. Setup downloads models. No microphone, account or cloud transcription is needed. Soft speech and overlapping voices can lead to missed or wrong subtitles. Speech translation defaults to an adult dialogue context. Explicit travel and everyday cues take priority. With enough buffered audio, the extension can use the next phrase to clarify a short reply or recover a clipped ending. Ambiguous words may still be mistranslated.
 
 Live captions use recent Japanese dialogue to interpret ambiguous words, denials and questions. Seeking or changing the subject resets that context. No extra model is required.
 

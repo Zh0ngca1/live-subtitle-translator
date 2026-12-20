@@ -263,6 +263,8 @@ def normalized(txt):return re.sub(r'[^ぁ-ヿ一-鿿0-9a-zA-Z]','',unicodedata.n
 
 class Engine:
     def __init__(self,send):
+        from domain import Window
+        self.future=Window()
         self.send=send
         self.generation=0
         self.tasks=queue.Queue(maxsize=6)
@@ -377,7 +379,7 @@ class Engine:
             if (heat or pressure not in (1,2) or self.budget.load>.69 or wait>.055
                 or self.stopping or job['gen']!=self.generation or self.mt_busy.is_set()
                 or not self.tasks.empty() or not self.decoded.empty()
-                or not self.retry_limit.take(len(x),time.monotonic())):
+                or not self.retry_limit.take(len(x),time.monotonic(),optional=bool(job.get('lead')))):
                 self.counters['weak_deferred']=self.counters.get('weak_deferred',0)+1
                 return ''
             self.counters['weak_probe']=self.counters.get('weak_probe',0)+1
@@ -389,6 +391,9 @@ class Engine:
                 text=text[1:]
                 self.model.frameset=None
                 job['echo_trimmed']=True
+        if job.get('lead'):
+            from domain import evidence
+            evidence(job,self.model,text,prior)
         ja=clean(text,p,job)
         self.budget.finals+=1
         if self.ear and self.model.frameset is not None:
@@ -439,6 +444,9 @@ class Engine:
             if not ja and self.echo.accept(job,text,p):
                 ja=clean(text,p,dict(job,rescue=False))
                 if ja:self.counters['echo_kept']=self.counters.get('echo_kept',0)+1
+            if not ja and job.get('lead'):
+                from domain import echo
+                ja=echo(self,job,text,p,stamp,wait)
             if ja:self.counters['weak_kept']=self.counters.get('weak_kept',0)+1
         probe=getattr(self.model,'probe',None)
         if probe:self.model.probe=None
@@ -451,6 +459,10 @@ class Engine:
         from second_listen import listen
         words=getattr(self.model,'last_words',())
         ja=listen(self,job,stamp,wait,ja,text,p,prior)
+        if job.get('lead') and ja:
+            from domain import extend
+            try:ja=extend(self,job,ja,text,wait)
+            except Exception:self.counters['tail_errors']=self.counters.get('tail_errors',0)+1
         if ja==text and ja and not job.get('rescue'):
             from jp_asr import punctuate
             segmented=inside.punctuate(ja,words,job)
@@ -477,6 +489,7 @@ class Engine:
         return ja
 
     def reset(self,generation):
+        self.future.clear()
         self.tail=None
         self.pending_topic=None
         if self.ear:self.ear.clear()
@@ -532,12 +545,14 @@ class Engine:
         if self.seg.japanese and not self.seg.filter_allowed:self.seg.supplement=False
         lead=m.get('lead',0.)
         advance=(m.get('web') is True and type(lead) in (int,float) and 0<lead<=5.1 and rate==1)
+        if advance:self.future.feed(g,float(m['at']),a)
+        elif self.future.gen is not None:self.future.clear()
         if advance:self.counters['web_blocks']=self.counters.get('web_blocks',0)+len(a)//1024
         for i in range(0,len(a),512):
             end=float(m['at'])-(len(a)-i-512)/16000*rate
             for job in self.seg.feed(a[i:i+512],end,rate):
                 if advance:
-                    job['web']=True
+                    job.update(web=True,input_edge=round(end*16000),timeline=self.future.serial)
                     job['lead']=max(0.,lead-(float(m['at'])-job['end']))
                 self.add(job)
             if self.seg.japanese:
@@ -616,7 +631,7 @@ class Engine:
                     if not ja:self.counters['quiet']+=1
                 else:ja=job['data']
                 if self.stopping or g!=self.generation:continue
-                asr=time.monotonic()-stamp
+                asr=max(0.,time.monotonic()-stamp-job.get("audio_wait",0.))
                 # Keep a boundary for rejected turns, without retaining PCM.
                 job.pop('data',None)
                 while not self.stopping and g==self.generation:
@@ -635,6 +650,7 @@ class Engine:
         # Keep only the generation and media time of the last clear cue.
         scene=None
         context=Continuity()
+        covered=None
         preview=None
         while not self.stopping:
             item=upcoming.get()
@@ -652,8 +668,15 @@ class Engine:
                 if self._superseded(job):
                     self.counters['skipped']+=1
                     continue
+                last,covered=covered,None
+                if (last and (g,job['key'],job.get('timeline'))==last[:3]
+                    and job['kind']=='asr' and job['begin']-last[3]<=.35
+                    and job['end']-last[3]<=1.35 and ja==last[4] and len(ja)>=3):
+                    continue
                 after_asr=time.monotonic()
-                wait=max(0.,after_asr-job['submitted']-asr-job.get('planning',0))
+                wait=max(0.,after_asr-job['submitted']-asr-job.get('planning',0)-job.get('audio_wait',0))
+                from domain import bind
+                job,ja=bind(self,upcoming,job,ja)
                 prior=context.history(job,ja)
                 sense=topic(ja) if job['kind']=='asr' else 0
                 active=bool(scene and scene[0]==g and 0<=job['end']-scene[1]<=10
@@ -677,7 +700,13 @@ class Engine:
                     if topic(previous)>=0 and topic(ja)>=0 and sense_event(ja,previous,active=True):
                         active=True
                         self.counters['next_topic']=self.counters.get('next_topic',0)+1
-                if preview and preview[:3]==(g,job['key'],ja):
+                special=None
+                if job['kind']=='asr' and not job['partial']:
+                    from domain import resolve
+                    special=resolve(self,job,ja,prior)
+                if special:
+                    zh=special
+                elif preview and preview[:3]==(g,job['key'],ja):
                     zh=preview[3]
                     self.counters['shared']+=1
                 elif job.get('confirmed_method') and '。' in ja:
@@ -688,6 +717,10 @@ class Engine:
                 elif active:zh=self.translator.run(ja,prior,speech=True,scene=True)
                 else:zh=self.translator.run(ja,prior,speech=job["kind"]=="asr")
                 if self.stopping or g!=self.generation:continue
+                if zh and job['kind']=='asr':
+                    # Collapse adjacent repeated nouns, never repeated verbs or denials.
+                    from domain import unique_term
+                    zh=unique_term(ja,zh)
                 if not zh:
                     if not job['partial']:
                         context.clear()
@@ -703,6 +736,8 @@ class Engine:
                     preview=None
                     self.counters['done']+=1
                     context.commit(job,ja,prior)
+                    if job.get('extended'):
+                        covered=(g,job['key']+1,job.get('timeline'),job['end'],job['extended'])
                 finish=time.monotonic()
                 self.last_eval=asr+finish-after_asr
                 if job['kind']=='asr' and not job['partial']:self.budget.record(self.last_eval+wait)

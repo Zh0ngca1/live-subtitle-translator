@@ -1,4 +1,4 @@
-"""Built-in terminology. Do not infer an adult scene from tone or video."""
+"""Intimate-dialogue speech profile. Text tracks retain their source semantics."""
 import re
 from contextual import clean
 
@@ -249,10 +249,11 @@ class ReadyTurn:
         self.pending=self._none
         if item is None:return
         j,line,t,r=item
-        if (not j.get('lead') or not pending_form(line) or j['gen']!=e.generation or j['kind']!='asr'
-            or any(j.get(k) for k in ('partial','weak_turn','gap','rescue','cancelled','masked','confirmed_method'))):return item
+        if (not j.get('lead') or not (consider(line) or pending_form(line) and
+                not re.search('^(?:そろそろ|[い行イ]けなかった|[い行イ]けないから|どうしても)',line)) or j['gen']!=e.generation or j['kind']!='asr'
+            or any(j.get(k) for k in ('partial','weak_turn','gap','rescue','cancelled','confirmed_method','extended'))):return item
         # Aim for the first spoken syllable, not the acoustic pre-roll.
-        deadline=min(time.monotonic()+1.6,j['submitted']+j['lead']-(j['end']-j.get('onset_at',j['begin']))-.85)
+        deadline=min(time.monotonic()+2.15,j['submitted']+j['lead']-(j['end']-j.get('onset_at',j['begin']))-.85)
         start=time.monotonic()
         while not e.stopping and j['gen']==e.generation:
             left=deadline-time.monotonic()
@@ -261,8 +262,373 @@ class ReadyTurn:
             except queue.Empty:continue
             if self.pending:
                 other,nxt,*_=self.pending
-                reason=next_part(j,line,other,nxt)
+                reason=next_part(j,line,other,nxt) if not j.get('masked') else ''
+                if reason!='topic':preview(e,j,line,other,nxt)
+                if j.get('union'):reason=''
                 if reason:j[reason+'_part']=nxt
             break
         j['planning']=time.monotonic()-start
         return item
+
+
+# Local speech only. Right context is bounded by the current playback clock.
+from collections import deque
+import threading,time
+
+class Window:
+    """Bounded PCM from the active web timeline. No copies for idle/realtime."""
+    def __init__(self):
+        self.cv=threading.Condition()
+        self.frames=deque()
+        self.gen=None
+        self.edge=0
+        self.serial=0
+    def clear(self):
+        with self.cv:
+            self.frames.clear()
+            self.gen=None
+            self.serial+=1
+            self.cv.notify_all()
+    def feed(self,g,at,x):
+        edge=round(at*16000)
+        with self.cv:
+            if self.gen!=g or abs(self.edge+len(x)-edge)>8:
+                self.frames.clear()
+                self.serial+=1
+            self.gen=g
+            self.edge=edge
+            self.frames.append((edge,x))
+            while self.frames and self.frames[0][0]<=edge-32000:self.frames.popleft()
+            self.cv.notify_all()
+    def after(self,e,j,n,deadline):
+        with self.cv:
+            first=j['input_edge']
+            while self.gen==j['gen']==e.generation and self.serial==j['timeline'] and not e.stopping:
+                if self.edge>=first+n:
+                    parts=[];cur=first
+                    for edge,x in self.frames:
+                        if edge<=cur:continue
+                        pos=cur-edge+len(x)
+                        if pos < -8:return
+                        part=x[max(0,pos):][:n+first-cur]
+                        parts.append(part)
+                        cur+=len(part)
+                        if cur>=first+n:
+                            import numpy as np
+                            return np.concatenate(parts)
+                    return
+                left=deadline-time.monotonic()
+                if left<=0 or e.tasks.qsize()>1:return
+                self.cv.wait(min(.08,left))
+
+def inc(e,k):
+    e.counters[k]=e.counters.get(k,0)+1
+
+def reclaim_subject(pieces,cut,previous):
+    """Reclaim a clipped noun phrase only before its own particle."""
+    if not cut or not previous or len(pieces)<4:return False
+    pivot=sum(t<cut*.032-.17 for _,t,_ in pieces)
+    if pivot<2 or pivot>=len(pieces):return False
+    head=''.join(x[0]for x in pieces[:pivot])
+    tail=''.join(x[0]for x in pieces[pivot:])
+    if (not re.match('^(?:が|は|を|に)(?!い|っ|[。、])',tail) or len(tail)<3
+        or not re.fullmatch(r'(?:[一-鿿々ァ-ヺ]{1,5}の)?(?:[一-鿿][ぁ-ん]{0,2})?[一-鿿々ァ-ヺ]{2,6}',head)
+        or head in previous or any(head.startswith(previous[-i:]) for i in range(2,len(previous)+1))
+        or pieces[pivot][1]<cut*.032-.40 or pieces[pivot-1][1]<cut*.032-.85
+        or sum(x[2]for x in pieces[:pivot])/pivot<-.34):return False
+    return True
+
+def extend(e,j,ja,raw,wait):
+    """One small re-decode for a likely clipped clause. Share the normal retry budget."""
+    if (not j.get('lead') or not ja or ja!=raw or j.get('partial') or j.get('gap')
+        or j.get('weak_turn') or j.get('rescue') or j.get('retry') or j.get('acoustic_choice') or j.get('confirmed_method')
+        or j['confidence']<.47 or j['voice']<9 or wait>.05 or 'input_edge' not in j):return ja
+    # A dangling case marker, adverb, or a lone high-confidence lexical token.
+    open_end=bool(len(ja)<=10 and (re.search('(?:[^にでは]が|[一-鿿ァ-ヶ]を|また|まだ|もっと|ずっと|今度も|もう一度|どうしても|やっぱり|なかなか)$',ja)
+                    or len(ja)==1 and re.match('[一-鿿]',ja) and j['voice']>=17))
+    if not open_end or len(e.retry_limit.spent)>=4 and time.monotonic()-e.retry_limit.spent[0][0]<60:return ja
+    onset=j.get('onset_at',j['begin'])
+    slack=j['lead']-(j['end']-onset)-(time.monotonic()-j['submitted'])-.97
+    n=round((1.16-j.get('end_pad',0)*.032)*16000)
+    if n<=0 or slack<n/16000+.13:return ja
+    if (e.stopping or not e.tasks.empty() or not e.decoded.empty() or e.mt_busy.is_set()
+        or e.budget.load>.60 or e.budget.sample() not in ((0,1),(0,2))):return ja
+    x=j['data']
+    count=min(len(x),round((j['end']+j.get('end_pad',0)*.032-onset+.72)*16000))
+    if count<7200 or count+n>62000:return ja
+    now=time.monotonic()
+    if not e.retry_limit.take(count+n,now,optional=True):return ja
+    inc(e,'tail_requests')
+    add=e.future.after(e,j,n,now+min(slack-.11,n/16000+.12))
+    j['audio_wait']=time.monotonic()-now
+    if add is None or e.stopping or j['gen']!=e.generation or e.tasks.qsize()>1:return ja
+    try:
+        inc(e,'tail_decodes')
+        import numpy as np
+        new,p,_=e.model.decode(np.concatenate((x[-count:],add)))
+        if p<-.31 or j['gen']!=e.generation or not new or len(new)>32:return ja
+        stem=ja.lstrip("あっ")
+        if stem and new.startswith(stem) and 2<=len(new)-len(stem)<=11:
+            suffix=new[len(stem):]
+            # Only complete morphology. Don't infer a negative, direction,
+            # speaker, protection choice or consent from an unfinished phrase.
+            if re.search('^(?:でも|いや|うん|別に|違う|ねえ|はい)|私|俺|お前|君|中出|外に|中に|ゴム|な[いか]|ません|やめ|だめ|くれ|ほしい|しろ',suffix):return ja
+            if not re.search('(?:[させられ]る|かける|ちゃう|てる|だった|できた|ました|した|いった|イった|行った|どこ[だか]|ですか|たんだ|ていた|わかる|かった|なった)$',suffix):return ja
+            if len(ja)==1 and not re.search('(?:どこ[だか]|ですか|ました)$',suffix):return ja
+            if len(ja)>1 and re.search('(?:か|の|けど|から|って)$',suffix):return ja
+            j['extended']=suffix
+            inc(e,'tail_completed')
+            return new
+        return ja
+    finally:
+        e.model.frameset=None
+        e.model.probe=None
+
+# Only request right context for incomplete clauses or a lexical decision.
+# The next answer remains a separate cue except at a grammatical seam.
+_EDGE=re.compile(r'(?:ていいか[らな]|てい[いな]|ては|わけが|しか|だけで|(?:中|外|口内|体内|ゴム|コンドーム)[をにでへ]|出さ|てはい|ちゃい|じゃ|では)$')
+_ASK_RIGHT=re.compile(r'(?:ゴム|コンドーム|避妊具)(?:を|は)?(?:つけ|外し|使っ)(?:てい|て)?$|^(?:中|外|口の中)[にで](?:出して|出した|出す|出さ)$|^(?:生|なま|ナマ)で(?:いいの|いい|できる)$')
+def consider(s):
+    if not s or len(s)>24:return False
+    return bool(_EDGE.search(s) or _ASK_RIGHT.search(s) or re.fullmatch('[一-鿿]',s))
+
+def preview(e,j,s,k,u):
+    if (k['kind']!='asr' or k['gen']!=j['gen'] or j['gen']!=e.generation or k['key']!=j['key']+1
+        or not k.get('lead') or j.get('timeline')!=k.get('timeline') or k['end']<=j['end']
+        or k['end']-j['end']>3.55 or not -.32<=k['begin']-j['end']<=.85
+        or any(k.get(z) for z in ('partial','cancelled','gap','weak_turn','confirmed_method'))):return
+    adjacent=bool(k.get('cut') and k['begin']-j['end']<=.13)
+    bridge=k.get('overlap_phrase','')
+    if adjacent and not u and len(s)<=2 and bridge.startswith(s) and len(bridge)>len(s)+2:
+        j['union']=bridge
+        return
+    if not u or len(u)>40:return
+    if k.get('rescue'):
+        # A short repeat of the same phonetic imperative supplies a clue,
+        # never a complete clause or an argument.
+        if not re.fullmatch('(お願い|もっと|早く|はやく)?[言行いイ]って[よね]?',u):return
+    inc(e,'right_available')
+    if not k.get('rescue') and not re.search('[。？！!?]$',s) and k['begin']-j['end']<=.12:
+        piece=s+u
+        if (_STEM.search(s) and _NEGATIVE.fullmatch(u)
+            and (sense_event(piece,active=True) or intimate_predicate(piece,'',True)
+                 or _DIRECTION.fullmatch(piece) or _METHOD.fullmatch(piece))):
+            j['union']=piece
+            return
+        # Only repair a low-confidence permission ending when the next
+        # overlapping audio independently contains the interrogative inflection.
+        if (adjacent and s.endswith(('ていいから','てもいいから')) and j.get('unclear_end')
+            and re.fullmatch('い?かな[ぁね]?[？?]?',u) and k.get('overlap_permission')):
+            j['union']=s[:-2]+'かな？'
+            return
+        if (adjacent and not re.match('^(?:いや|違う|でも|けど|はい|いいえ|だめ|ダメ|やめ)',u)
+            and not re.search('[?？!！。]',s+u)):
+            # Split finite predicate, including explicit negative / prohibition.
+            if (re.search('(?:てはい|ちゃい|ては|ちゃ|なく|くは|じゃ|では|をつけ|を外し|出さ|しか|わけが)$',s)
+                and re.fullmatch('(?:いけない|けない|ない|なかった|ないで|ません|駄目|だめ|ダメ|てない|できない)(?:です|よ|ね|ってば)?',u)):
+                j['union']=piece
+                return
+            if (re.search('(?:ゴム|コンドーム|精液|精子|避妊具|避妊薬|膣内|体内|口内|中|外)(?:に|で|を|は|が)$',s)
+                and (_DIRECTION.fullmatch(piece) or _METHOD.fullmatch(piece))):
+                j['union']=piece
+                return
+    j['next_ja']=u
+
+def bind(e,up,j,s):
+    if not j.get('union') or up.pending is up._none or not up.pending:return j,s
+    k=up.pending[0]
+    if k['gen']!=j['gen'] or k['gen']!=e.generation or k.get('cancelled'):return j,s
+    up.pending=up._none
+    inc(e,'right_joins')
+    return dict(j,end=k['end'],key=k['key']),j['union']
+
+_DIRECTION=re.compile(r'(お願い|絶対に?|頼む|まだ|もう|今度は|どうか|ちゃんと)?(中|なか|外|そと|口の中|口内|膣内|体外|体内)(に|で|へ)(?:は|だけは)?(出さないで|出すな|出しちゃだめ|出しちゃダメ|出してはいけない|出していい|出してもいい|出してない|出していない|出さなかった|出した|出して|出す|射精しないで|射精してない|射精した|射精して)(のか|んですか|の|ね|よ|ください|ってば)?')
+_METHOD=re.compile(r'(お願い|ちゃんと|絶対に?|まだ|もう|必ず)?(?:ゴム|コンドーム)(?:を|は)?(つけ|着け|付け|外し|はずし|使っ)(ていない|てない|た|て|てる|ている|てください|ちゃだめ|ちゃダメ)(のか|んですか|の|ね|よ|ってば)?')
+_ORDINARY=re.compile(r'迎え|[へに]行[っくき]|夕食|昼食|朝ご飯|ご飯|ランチ|ごはん|晩飯|献立|刺し身|食材|メニュー|注文|定食|夕飯|旅行|駅|学校|交通|バス|空港|移動|出掛|出かけ|切符|朝食|公園|会社|仕事|帰[るらっり]|急いで|部屋に|行き先|列車|電車|タクシー|先に行|今から行|行ってき|到着|出発|遊びに|店へ|家[へに]|散歩|出張|買い物|目的地|どこ|会議|買[いうっ]|会いに|人混み|お土産|連絡|相談|電話|発言|発音|伝え|言葉|何て|何を|セリフ|意味|言い方|話して|答え|何時|道具|運動会|書類|書いて|話した|荷物|洗濯|ごみ|ゴミ|財布|容器|冷蔵庫|写真|試合|体育|出勤|水を|お金|手紙|髪|散髪|病院|辞書|遊園地|風呂|トイレ|繰り返し|次の駅|早く帰|港に|明日|昨日|箱|飲み物|自転車|食べ|財布|住所|約束|牛乳|店に|荷造り|宿題|見に行|山に|映画|家を出|ゴール|行きましょう|誰と|片付け|[行い]こう|台詞|乗り|[「」『』<>｜]')
+def ordinary(s):
+    from intent_frame import _FOOD
+    return bool(s and (_ORDINARY.search(s) or _SKIP.search(s) or _OTHER.search(s) or _FOOD.search(s)))
+
+def condition(s,question):
+    m=_DIRECTION.fullmatch(s)
+    if m:
+        intro,where,_,act,tail=m.groups()
+        tail=tail or ''
+        target={'中':'内射','なか':'内射','体内':'内射','膣内':'射进阴道','口の中':'射在嘴里','口内':'射在嘴里','外':'射在外面','そと':'射在外面','体外':'射在外面'}[where]
+        q=question or tail in ('の','のか','んですか')
+        request=act.endswith(('て','ないで','すな'))
+        forbid=act.endswith(('ないで','すな','だめ','ダメ','いけない'))
+        if tail=='ください' and not request:return
+        if q and request:return
+        h={'お願い':'拜托，','どうか':'请','頼む':'求你了，','ちゃんと':'好好','今度は':'这次','絶対':'绝对','絶対に':'绝对','まだ':'还','もう':'已经'}.get(intro,'')
+        if forbid:
+            if q:return
+            if intro=='まだ':h='先'
+            if intro=='もう':h='别再';return h+target
+            return h+('请' if tail=='ください' else '')+('别' if request else '不能')+target
+        if intro in ('もう','まだ') and request:return
+        if act.endswith(('ない','なかった')):z='没'+target
+        elif act.endswith('いい'):z='可以'+target
+        elif request:z=('请' if tail=='ください' else '')+target+('吧' if tail=='ね' else '')
+        elif act.endswith('た'):z=target+'了' if target=='内射' else target.replace('射在','射在了').replace('射进','射进了')
+        else:z='要'+target
+        return h+z+('吗？' if q else '')
+    m=_METHOD.fullmatch(s)
+    if m:
+        pre,verb,f,tail=m.groups()
+        q=question or tail in ('の','のか','んですか')
+        action='摘' if verb in ('外し','はずし') else '用' if verb=='使っ' else '戴'
+        prep={'お願い':'拜托，','絶対':'一定要','絶対に':'一定要','必ず':'一定要','まだ':'还','もう':'已经','ちゃんと':'好好'}.get(pre,'')
+        if f in ('て','てください','ちゃだめ','ちゃダメ'):
+            if q or pre in ('まだ','もう'):return
+            if f.startswith('ちゃ'):return ('绝对' if pre in ('絶対','絶対に') else '')+'不能'+action+'避孕套'
+            return prep+('请' if f=='てください' else '')+action+{'戴':'上','用':'','摘':'下'}[action]+'避孕套'
+        if f in ('てる','ている') and action=='摘':return
+        return prep+('没'+action if f.endswith('ない') else action+('了' if f=='た' else '着'))+'避孕套'+('吗？' if q else '')
+
+_SEED=re.compile(r'精子|精液|射精|子種|射[しせ]|中出し|勃起|チン[ポコ]|ペニス|陰茎|ちん[ぽこ]|ザーメン|抜いて|出ちゃう')
+_GO=re.compile(r'([い行イ]っ[たて]|イく|行く|[行い]けな|いかされ|イかされ|行かせ)')
+_ASK=re.compile(r'^(?:もう|早く|お願い|はやく|どうか|もっと)?[い行イ言]って(?:ね|よ)?$')
+def interpret(line,prev='',older='',following=''):
+    import intent_frame as frame
+    if not line or len(line)>52 or re.search(r'[「」『』<>｜]',line):return
+    q=line.endswith(('?','？'))
+    s=line.rstrip('。!?！？')
+    # Current line can supply stronger evidence than stale context.
+    local=frame.evidence(s)
+    if ordinary(s) or re.search('話して|教えて|何て|(?:と|って)言|[一-鿿]へ行',s):return
+    if (not local and (ordinary(prev) or ordinary(following))
+        and not (re.search('どこで射精',prev) and not ordinary(following))):return
+    adjacent=(prev,following)
+    direct=condition(s,q)
+    if direct:return direct
+    if re.fullmatch('(?:じゃあ|それなら|お願い)?(?:口の中|外|中)(?:に|で)(?:ね|お願い)?',s):
+        where=re.search('(口の中|外|中)',s)[1]
+        if re.search('どこに(?:出|射精)|どこで射精|射精する場所',prev) and not q:
+            return {'口の中':'射在嘴里','外':'射在外面','中':'内射'}[where]
+    # A reply can inherit the action being asked about, never an unsolicited
+    # actor, an affirmative answer or a specific site from a different turn.
+    if re.fullmatch('(?:ううん|いや|まだ)?(?:してない|していない|してません|しなかった|しないで)(?:わ|よ|ね)?',s) and not q:
+        m=_DIRECTION.fullmatch(prev.rstrip('。!?！？'))
+        if m and not ordinary(prev) and not m[4].endswith(('ないで','なかった','てない','いない','すな')):
+            return condition(m[2]+m[3]+('射精しないで' if 'ないで' in s else '射精してない'),False)
+    if re.fullmatch(r'(?:まだ)?(?:付けて|つけて|外して|はずして)(?:い?ない|る|た)?(?:の|よ)?',s) and re.search('コンドーム|ゴム|避妊具',prev):
+        return condition(('まだ' if s.startswith('まだ') else '')+'コンドームを'+s.removeprefix('まだ'),q)
+    if re.fullmatch('(?:生|ナマ|なま)(?:でも|で)(?:いいの|いい|しないで|するな|したい|して|しよう|大丈夫)(?:よ|ね)?',s):
+        if re.search('しないで|するな',s):return None if q else '别不戴套就做'
+        if 'したい' in s:return '想不戴套做'+('吗？' if q else '')
+        if 'しよう' in s:return '不戴套做吧' if not q else '要不戴套做吗？'
+        if 'して' in s:return None if q else '不戴套做吧'
+        return '不戴套也可以'+('吗？' if q or s.endswith('の') else '')
+    if re.fullmatch(r'(?:(?:まだ|全然|少しも|まったく|別に)?(?:気持ち|きもち|キモチ)(?:いい|良い|よく|良く|いく)(?:なんか|なんて|わけ(?:が)?|は)?(?:じゃない|ない|なかった|ありません))(?:し|です|よ|わ|ってば)?',s):
+        return ('一点也不舒服' if re.search('全然|少しも|まったく',s) else '才没觉得舒服' if re.search('なん|別に|わけ',s) else '没觉得舒服')+('吗？' if q else '')
+    # Default to intimate speech for ambiguous ASR forms, unless a purpose
+    # or an ordinary object overrides it. Keep explicit 言う conservative.
+    seed=any(_SEED.search(x) for x in adjacent)
+    if not seed and not ordinary(older) and len(prev)<=12 and _GO.search(prev):
+        seed=bool(_SEED.search(older))
+    a=_VERB.fullmatch(s)
+    if a:
+        if a['stem']=='い' and s.startswith('いい'):return
+        if a['case'] and not a['actor']:return
+        if a['form']=='って' and a['tail']=='な':return
+        if a['stem']=='言' and not (frame.evidence(prev) or frame.evidence(following)):
+            if not (_ASK.fullmatch(s) and _ASK.fullmatch(following) and '言' not in following):return
+        if a['stem']=='言' and a['form']=='って' and not _ASK.fullmatch(following):return
+        if a['form']=='って' and not (a['when'] in ('早く','すぐ') or a['lead']=='お願い' or _ASK.fullmatch(prev) or seed):return
+        if a['form']=='って' and not q and not a['actor'] and not a['by'] and not a['deny'] and a['tail'] in (None,'','よ','ね') and a['when'] in ('早く','すぐ',None):
+            if a['lead'] not in (None,'お願い','ほら'):return
+            return ('拜托，' if a['lead']=='お願い' else '')+('快' if a['when'] else '')+('射吧' if seed else '高潮吧')
+        if not a['by'] and a['form'] in ('く','きます') and not a['when'] and not a['tail'] and not seed and not frame.evidence(prev):return
+        if a['form'] in ('けない','かない','って') and not (a['when'] or a['by'] or frame.evidence(prev) or frame.evidence(following)):return
+        if a['form']=='く' and a['tail'] in ('わよ','な'):return
+        # Select the lexical stem only. Reuse the existing inflection parser.
+        chosen=s
+        if a['stem'] in ('行','い') and a['form']!='って':
+            chosen=s[:a.start('stem')]+'イ'+s[a.end('stem'):]
+        out=sense_event(chosen+('？' if q else ''),prev,older,True)
+        if out and '高潮' in out and seed and not a['by'] and not a['deny'] and a['actor'] not in ('彼女','あたし'):
+            if '要高潮了' in out:return out.replace('要高潮了','要射了')
+            if '快高潮了' in out:return out.replace('快高潮了','快射了')
+        if out:return out
+    # Progress, causative/passive voice and residual fragments.
+    if re.fullmatch('(?:(?:もう|さっき|今|また|まだ|ああ|あっ|あ|ほら|そんな|このまま|これで|それで|もっと|すぐ)(?:の|は)?){0,4}(?:いか|イか|行か)され(?:る|た|ちゃう|てる|そう)(?:よ|の|わ|なんて)?',s):
+        if '行かされ' in s and not (frame.evidence(prev) or frame.evidence(following) or ('また' in s and not ordinary(prev+older+following))):return
+        return ('又' if 'また' in s else '')+('被弄到高潮了' if 'された' in s else '要被弄到高潮了')+('吗？' if q else '')
+    if re.fullmatch('(?:もう|まだ|どうしても|全然|どうせ)?(?:行|い|イ)けない(?:から|のに|んだ|んです|のよ|けど|からね)',s):
+        return ('因为' if 'から' in s else '')+('怎么都' if 'どうしても' in s else '')+'没法高潮'+('吗？' if q else '')
+    if re.fullmatch('(?:(?:今度|次|朝|夜|明け方|明日|昼|夕方|最後|限界)まで|何度も|何回も|もっと|ずっと|好きなだけ|たっぷり)?(?:おかし|犯し)て(?:やる|やるから|あげる|ください|下さい|くれ|ほしい|欲しい|やるぞ|くれない)',s):
+        if 'おかし' in s and not (re.search('まで|もっと|たっぷり|何度|何回|好きなだけ',s) or frame.evidence(prev) or frame.evidence(older) or frame.evidence(following)):return
+        if re.search('間違い|ミス|過ち|罪|犯罪|失敗|勘違い|過失|お菓子',prev+s):return
+        if q:return
+        if s.endswith(('ください','下さい','くれ','ほしい','欲しい')):return '请侵犯我吧' if s.startswith(('おかし','犯し')) else None
+        if 'やる' in s and 'まで' in s:
+            z={'朝':'早上','夜':'晚上','昼':'中午','夕方':'傍晚','明け方':'天亮','最後':'最后'}.get(s.split('まで')[0])
+            if z:return '我要侵犯你到'+z
+    if re.search('(?:セックス|乳首|陰茎|挿入|アナル|愛撫|まんこ|子宮|膣|チンポ|精液|ちんぽ|お尻|後ろ|尻|セフレ|エッチ|スケベ|変態|喘|色っぽい|裸|いやらしい)',prev+older+following):
+        m=re.fullmatch('(?:今日|今夜|明日|今度)?(?:も|は)?(もっと|いっぱい|たくさん|何度も|何回も|たっぷり|また)?(?:ハメ|はめ)(る|た|て|たい)(んでしょう|んでしょ|でしょう|でしょ|の|よ|ね)?',s)
+        if m and not re.search('指輪|手袋|穴に|罠|わな|パズル|型|枠|鍵|部品|ボタン|マスク',prev+s+following):
+            detail={'もっと':'还想多','いっぱい':'尽情','たっぷり':'尽情','何度も':'反复','何回も':'反复','また':'再','たくさん':'多'}.get(m[1],'')
+            when=next((v for k,v in [('今日','今天'),('今夜','今晚'),('今度','这次')]if s.startswith(k)),'')
+            return when+('也' if 'も' in s[:3] else '')+{'る':'要','たい':'想','た':'','て':''}[m[2]]+detail+'做爱'+('了' if m[2]=='た' else '')+('吧？' if m[3] and 'しょ' in m[3] else '吗？' if q or m[3]=='の' else '')
+    if re.fullmatch('(?:あっ|ああ|うっ)?(?:来る|くる){1,3}[よぞ]?',s) and re.search('イけな|行けな|高潮|絶頂|快感|イきそう|射精',prev) and not q:
+        return '要高潮了'
+
+def resolve(e,j,s,prior):
+    prev=prior[0] if prior else ''
+    old=prior[2] if prior and len(prior)>2 else ''
+    nxt=j.get('next_ja','')
+    out=interpret(s,prev,old,nxt)
+    if nxt:
+        before=interpret(s,prev,old)
+        if out!=before:inc(e,'right_changed')
+        if not out and ordinary(nxt) and before:
+            # Explicit forthcoming travel/speech disambiguates a short verb.
+            return e.translator.run(s,None,speech=True)
+    if out:
+        inc(e,'dialogue_sense')
+        return out
+
+def evidence(j,model,s,previous):
+    frame=getattr(model,'frameset',None)
+    if not frame or not j.get('lead') or j.get('partial'):return
+    _,_,drop,all_words=frame
+    if s and len(all_words)>=2 and min(t[2] for t in all_words[-2:])<-.55:
+        j['unclear_end']=True
+    if not drop:return
+    lost=all_words[:drop]
+    prefix=''.join(x[0] for x in lost)
+    if drop>=2 and re.search('(?:て|ても)い$',prefix) and s.startswith('いか'):
+        j['overlap_permission']=True
+    if (not s and len(previous)==1 and re.fullmatch('[一-鿿]',previous)
+        and prefix.startswith(previous) and 4<=len(prefix)<=12
+        and re.search('(?:どこ|だれ|誰|何|どう|いつ|なに).{0,3}$|(?:ですか|ますか|だった|ました)$',prefix)
+        and sum(x[2] for x in lost)/drop>=-.33):
+        j['overlap_phrase']=prefix
+
+def echo(e,j,text,score,stamp,wait):
+    # A complete short past form heard twice with different cuts.
+    if (not j.get('lead') or j['lead']<2 or not j.get('weak_turn') or j['voice']<7
+        or not re.fullmatch('[一-鿿]た',text) or score<-.42 or not e.retry_limit.spent
+        or wait>.025 or j['gen']!=e.generation or time.monotonic()-stamp>.22
+        or e.mt_busy.is_set() or not e.tasks.empty() or not e.decoded.empty()
+        or e.budget.sample() not in ((0,1),(0,2)) or e.budget.load>.55):return ''
+    x=j['data']
+    if len(x)<14400:return ''
+    cut=x[2048:]
+    if not e.retry_limit.confirm_same(len(cut),time.monotonic(),e.retry_limit.spent[-1]):return ''
+    inc(e,'short_retry')
+    try:
+        support,p,_=e.model.decode(cut)
+        if support==text and p>=-.24 and e.generation==j['gen']:
+            inc(e,'short_verified')
+            return text
+        return ''
+    finally:
+        e.model.frameset=None
+        e.model.probe=None
+
+_DUPLICATE_NOUN=re.compile(r'(避孕套|子宫口|子宫|后庭|阴茎|阴道|乳头|精液|肛塞)\1')
+def unique_term(source,translation):
+    if not _DUPLICATE_NOUN.search(translation) or re.search(r'(.{2,8})\1',source):return translation
+    return _DUPLICATE_NOUN.sub(r'\1',translation)

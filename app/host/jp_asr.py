@@ -146,6 +146,9 @@ def trim(pieces,cut,previous):
             if w.startswith(previous[-n:]) and n>pivot and pieces[n-1][1]<=limit+.19:
                 pivot=n
                 break
+    if 2<=pivot<len(pieces) and previous and pieces[pivot][0] in ('が','は','を','に'):
+        from domain import reclaim_subject
+        if reclaim_subject(pieces,cut,previous):return pieces
     return pieces[pivot:]
 
 _NOISE=re.compile(r'^(?:[あぁアァうぅおぉえぇんンっッはハーへフふっ・…]+|拍手|笑い声|音楽|悲鳴|歓声|心の声)$')
