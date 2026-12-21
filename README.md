@@ -1,33 +1,28 @@
 # Live Subtitle Translator · 随声字幕
 
-**Read Simplified Chinese captions as you watch Japanese videos, follow live streams or listen to audio.**
+**Read live Simplified Chinese captions for Japanese dialogue, even when the video has no subtitles.**
 
-No subtitle file needed. The browser extension puts captions on the video. The desktop app floats them over your favorite player. Speech recognition and translation run on your computer, without an account or microphone.
+Use the browser extension to see translations on the video, or float captions over your favorite player with the desktop app. Both recognize speech and translate it on your computer. Your audio stays local. No account or microphone required.
 
 [**Download for Mac and Windows**](https://github.com/Zh0ngca1/live-subtitle-translator/releases/latest/download/LiveSubtitleTranslator.zip) · [简体中文](README.zh-CN.md) · [Installation guide](app/Install.md) · [Changelog](CHANGELOG.md)
 
-## Choose how to watch
+## Choose how you watch or listen
 
-| What you’re watching | Install | How to start |
+| What you’re playing | Use | What you can do |
 | --- | --- | --- |
-| A video in your browser | Web | Play the video and click the extension icon in the toolbar. |
-| A video saved on your computer | Web | Press **Option + Shift + L** on Mac or **Alt + Shift + L** on Windows, then choose a video. |
-| A live stream, audio or video in another player | Desktop | Click **译** in the menu bar or notification area. Captions float over your player. Click again to stop. |
+| A Japanese video in your browser | Web | Click the extension icon to start. Missed a line? Open the caption history and select it to hear it again. |
+| A film or series saved on your computer | Web | Translate as you watch, then save the captions as an SRT file to use next time. |
+| A live stream, radio show or audio drama | Desktop | Click **译** to start or stop. Listen to one app and scroll through the last 80 lines while the stream keeps playing. |
 
-Install either option or both. They share one set of models. When you switch, the previous session stops listening automatically.
+Install either option or both. They share one set of models. Switching between Web and Desktop stops the previous listening session automatically.
 
-## Reading and replay
+## Follow fast conversations
 
-- **Time to finish reading.** Longer lines stay on screen while the next line appears below. Drag captions out of the way and the app remembers their position.
-- **Click a caption to look back.** In the browser, select a line to replay it. On desktop, scroll through the last 80 lines while your stream keeps playing.
-- **Save your subtitles.** Choose **回看 → 保存 SRT** in the extension. Next time, drop the video and saved subtitles onto **Start.html** to reuse those captions.
-
-## Live translation
-
-- **Audio read-ahead.** On Mac, the extension can translate a few seconds ahead on compatible 115 videos at normal speed. Captions appear in sync with the video. Some local MP4 files also support read-ahead in **低耗** mode. Seeking or changing speed switches back to live listening.
-- **Context across sentences.** In Japanese, the subject can go unstated, and a single word at the end can turn a statement into a negative. The app uses nearby dialogue to interpret each line, including the next one when read-ahead is available.
+- **Time to finish reading.** Longer lines can stay on screen while the next line appears below. Drag captions out of the way and the app remembers their position.
+- **Audio read-ahead.** On Mac, the extension can translate a few seconds ahead on compatible 115 videos at normal speed. Captions appear when the speaker reaches that line. Some local MP4 files also support read-ahead in **低耗** mode. When you seek, change speed or run out of buffered audio, the extension switches to live listening.
+- **Context across sentences.** Japanese speakers often leave out the subject, and a negative can come at the very end. The translator uses earlier dialogue and, when available, the next line to interpret short replies and work out who did what.
 - **Word choices that fit the scene.** For example, ゴム can mean a hair tie when someone is tying up their hair, or a condom in an intimate scene. The translator is tuned for colloquial adult dialogue and favors that interpretation when the context is unclear.
-- **Low power mode by default.** To reduce the load on your computer, the app spends less time rechecking the same audio. For quiet dialogue, click **低耗** at the top right of the video in your browser. Choose **稳句** to let the app recheck unclear speech.
+- **Low power mode by default.** The app spends less time rechecking the same audio to reduce the load on your computer. For quiet dialogue, click **低耗** at the top right of the video in your browser and choose **稳句** to let the app recheck unclear speech.
 
 ## First-time setup
 
@@ -38,6 +33,11 @@ Install either option or both. They share one set of models. When you switch, th
 **Desktop** is ready when **译** appears. Click it to start. By default it hears all system playback, including notifications. Right-click **译** and choose **只听某个应用** to listen to one app. If that app is missing next time, Desktop shows a notice and switches back to all system audio. On Mac, allow system audio recording when prompted.
 
 **Web** needs one more step. In your browser’s extension manager, enable **Developer mode**, click **Load unpacked** and select **app/extension**. To try live translation, right-click the extension icon and choose **Options → 听听效果**. Playback controls and captions are in Chinese.
+
+## Watch a local video in the extension
+
+- **Open a video.** Press **Option + Shift + L** on Mac or **Alt + Shift + L** on Windows and choose a file.
+- **Keep the subtitles.** Choose **回看 → 保存 SRT** to save the lines collected so far. Next time, drop the video and the saved subtitle file onto **Start.html** to reuse those captions.
 
 ## Supported devices
 
